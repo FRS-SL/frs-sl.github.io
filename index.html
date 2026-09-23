@@ -844,15 +844,15 @@ STATIONS.forEach(s => {
       <h2 class="station-name">Havneby</h2>
       <span class="station-km">Rømø · DK</span>
     </div>
-    <div class="water-name">Nordsee / Wattenmeer · DMI-Gezeitenpegel 26136</div>
+    <div class="water-name">Nordsee / Wattenmeer · DMI-Pegel Havneby Havn</div>
     <div class="value-row">
       <div class="value skeleton" id="value-HAVNEBY">— <span class="unit">cm</span></div>
       <div class="trend flat" id="trend-HAVNEBY">wird geladen…</div>
     </div>
     <div class="chart-wrap" id="chartwrap-HAVNEBY">
       <div class="chart-label-row">
-        <span>GEZEITEN 48H · SKALA IN CM</span>
-        <span><span class="legend-dot"></span>gemessen&nbsp;&nbsp;<span class="legend-dot fc"></span>vorhersage&nbsp;&nbsp;<span class="legend-dot thresh"></span>SyltExpress&nbsp;&nbsp;<span class="legend-dot thresh2"></span>RømøExpress</span>
+        <span>VERLAUF 48H · SKALA IN CM</span>
+        <span><span class="legend-dot"></span>gemessen&nbsp;&nbsp;<span class="legend-dot fc"></span>vorhersage<span id="legend-thresh-HAVNEBY"></span></span>
       </div>
       <svg class="chart-svg" id="chart-HAVNEBY" preserveAspectRatio="none"></svg>
       <div class="chart-tooltip" id="tooltip-HAVNEBY"></div>
@@ -934,6 +934,9 @@ const CHART_MIN_W = 240, CHART_MIN_H = 150;
 const MINI_MIN_W  = 200, MINI_MIN_H  = 130;
 const AXIS_FONT   = 11;  // Achsenbeschriftung — bewusst so groß, dass sie auch mobil lesbar bleibt
 const THRESH_FONT = 10;  // Beschriftung der Fährgrenzen im Diagramm
+// Wie nah eine "weiche" Grenze (scaleWith:false) an die Daten heranrücken muss, damit sie
+// eingeblendet wird — als Anteil der Wertespanne des Verlaufs. Siehe buildChart().
+const THRESH_REACH = 0.25;
 // Y-Achse: immer genau vier Orientierungslinien. Der Wertebereich (min/max) wird davon nicht
 // berührt — die Kurve bleibt exakt gleich skaliert, nur die Achse wird anders beschriftet.
 const Y_LINES = 4;
@@ -1017,11 +1020,31 @@ function buildChart(measured, forecast, unit, box, thresholds){
   const allPts = measPts.concat(fcPts).sort((a,b) => a.t - b.t);
 
   if(allPts.length < 2){
-    return { svg: `<text x="${w/2}" y="${h/2}" fill="${textColor}" font-size="12" text-anchor="middle">nicht genug Daten</text>`, state: null };
+    return {
+      svg: `<text x="${w/2}" y="${h/2}" fill="${textColor}" font-size="12" text-anchor="middle">nicht genug Daten</text>`,
+      state: null, shownThresholds: [], hiddenThresholds: [], dataMin: null, dataMax: null
+    };
   }
 
+  // Grenzwerte ziehen den Wertebereich normalerweise mit auf, damit ihre Linie immer im Bild
+  // bleibt — bei Oestrich, Kaub und Glückstadt liegt die Fährgrenze ohnehin dicht am Verlauf.
+  // Ausnahme sind Grenzen mit scaleWith:false: die Havneby-Sturmflutmarken (170/250 cm) liegen
+  // im Normalbetrieb weit über dem Gezeitenhub (astronomisch etwa −117…+95 cm) und drückten die
+  // Kurve dauerhaft in die untere Kachelhälfte. Sie werden erst eingerechnet und gezeichnet,
+  // wenn sie bis auf THRESH_REACH an die Daten heranreichen — also wenn eine Sturmflut aufläuft.
+  // Was dabei wegfällt, meldet buildChart als hiddenThresholds zurück, damit die Karte den
+  // Abstand zur nächsten Grenze stattdessen im Text ausweisen kann.
   const vals = allPts.map(p => p.value);
-  (thresholds || []).forEach(t => { if(typeof t.value === "number") vals.push(t.value); });
+  const dataMin = Math.min(...vals), dataMax = Math.max(...vals);
+  const reach = Math.max(dataMax - dataMin, MIN_SPAN) * THRESH_REACH;
+  const shownThresh = [], hiddenThresh = [];
+  (thresholds || []).forEach(t => {
+    if(typeof t.value !== "number") return;
+    const inReach = t.value <= dataMax + reach && t.value >= dataMin - reach;
+    if(t.scaleWith === false && !inReach){ hiddenThresh.push(t); return; }
+    shownThresh.push(t);
+    vals.push(t.value);
+  });
   let min = Math.min(...vals), max = Math.max(...vals);
   if(max - min < MIN_SPAN) { const mid = (max+min)/2; min = mid - MIN_SPAN; max = mid + MIN_SPAN; }
   const vpad = (max - min) * 0.12;
@@ -1037,21 +1060,23 @@ function buildChart(measured, forecast, unit, box, thresholds){
   // Datums-/Zeitraster; auf schmalen Karten reichen drei Ticks, sonst überlappen die Labels
   const vGrid = xAxis(t0, tRange, xFor, w, padL, padR, padT, plotH, w < 360 ? 3 : 5, gridColor, textColor);
 
-  // measured line + area
+  // measured line + area. Fehlt die Messreihe ganz (Ausfall der Messstation), bleibt die
+  // Messebene leer und es wird nur die Prognose gezeichnet — lieber eine Lücke zeigen, als den
+  // ersten Prognosewert als "Messung" auszugeben.
+  const lastM = measPts.length ? measPts[measPts.length-1] : null;
   const measPath = measPts.map((p,i) => (i===0?"M":"L") + xFor(p.t).toFixed(1) + "," + yFor(p.value).toFixed(1)).join(" ");
-  const lastM = measPts[measPts.length-1];
-  const areaPath = measPath + ` L${xFor(lastM.t).toFixed(1)},${padT+plotH} L${padL},${padT+plotH} Z`;
+  const areaPath = lastM ? measPath + ` L${xFor(lastM.t).toFixed(1)},${padT+plotH} L${padL},${padT+plotH} Z` : "";
 
   // forecast line (dashed, continues from last measured point) — only future points are ever passed in
   let fcPath = "";
   if(fcPts.length){
-    const fcLine = [lastM, ...fcPts];
+    const fcLine = lastM ? [lastM, ...fcPts] : fcPts;
     fcPath = fcLine.map((p,i) => (i===0?"M":"L") + xFor(p.t).toFixed(1) + "," + yFor(p.value).toFixed(1)).join(" ");
   }
 
-  const nowX = xFor(lastM.t).toFixed(1);
+  const nowX = lastM ? xFor(lastM.t).toFixed(1) : null;
 
-  const threshLine = thresholdLines(thresholds, yFor, w, padL, padR, padT, plotH, unit);
+  const threshLine = thresholdLines(shownThresh, yFor, w, padL, padR, padT, plotH, unit);
 
   // Reihenfolge = Ebenen: erst die Bezugslinien (Raster, Fährgrenzen), darüber die Daten
   // (Messreihe, Prognose, aktueller Punkt). Die Fährgrenze liegt also bewusst **hinter** der
@@ -1060,16 +1085,19 @@ function buildChart(measured, forecast, unit, box, thresholds){
     ${hGrid}
     ${vGrid}
     ${threshLine}
-    <path d="${areaPath}" fill="${areaColor}" stroke="none"></path>
-    <path d="${measPath}" fill="none" stroke="${measuredColor}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>
+    ${lastM ? `<path d="${areaPath}" fill="${areaColor}" stroke="none"></path>` : ""}
+    ${lastM ? `<path d="${measPath}" fill="none" stroke="${measuredColor}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>` : ""}
     ${fcPath ? `<path d="${fcPath}" fill="none" stroke="${forecastColor}" stroke-width="2" stroke-dasharray="5,4" stroke-linejoin="round" stroke-linecap="round"></path>` : ""}
-    <line x1="${nowX}" y1="${padT}" x2="${nowX}" y2="${padT+plotH}" stroke="${nowLineColor}" stroke-width="1" stroke-dasharray="2,3" opacity="0.4"></line>
-    <circle cx="${nowX}" cy="${yFor(lastM.value).toFixed(1)}" r="3" fill="${nowDotColor}"></circle>
+    ${lastM ? `<line x1="${nowX}" y1="${padT}" x2="${nowX}" y2="${padT+plotH}" stroke="${nowLineColor}" stroke-width="1" stroke-dasharray="2,3" opacity="0.4"></line>` : ""}
+    ${lastM ? `<circle cx="${nowX}" cy="${yFor(lastM.value).toFixed(1)}" r="3" fill="${nowDotColor}"></circle>` : ""}
   `;
 
   return {
     svg,
-    state: { points: allPts, t0, tRange, min, max, padL, padR, padT, padB, plotW, plotH, w, h }
+    state: { points: allPts, t0, tRange, min, max, padL, padR, padT, padB, plotW, plotH, w, h },
+    shownThresholds: shownThresh,
+    hiddenThresholds: hiddenThresh,
+    dataMin, dataMax
   };
 }
 
@@ -1329,38 +1357,71 @@ async function loadGlueckstadtTide(){
 
 // --- Havneby (DK) — DMI Oceanographic Observation & Tidewater API ---
 const DMI_API = "https://opendataapi.dmi.dk/v2/oceanObs";
-const HAVNEBY_STATION_ID = "26136";
+
+// DMI führt Messung und Vorhersage unter getrennten Kennungen, und die Kennungen stammen aus
+// verschiedenen Collections. 26136 steht nur in "tidewaterstation" (Gezeitenvorhersage Havneby);
+// in "station" gibt es diese Nummer überhaupt nicht. Die Messreihe für Havneby liegt unter
+// 9006802 ("Havneby Havn II", 8.5654/55.0871). Bis Version 5.1 stand 26136 in beiden Abfragen —
+// die Messabfrage lieferte deshalb immer eine leere Liste. Beim Ändern beide Collections prüfen:
+//   .../collections/station/items?limit=10000            → Messstationen
+//   .../collections/tidewaterstation/items?stationId=…    → Vorhersagestationen
+const HAVNEBY_TIDE_STATION_ID = "26136";   // Gezeitenvorhersage (Kurve + Scheitelwerte)
+const HAVNEBY_OBS_STATION_ID  = "9006802"; // Messreihe Havneby Havn II
+// Der Wasserstand dieser Station liegt unter "sea_reg" (cm gegen DVR90, 10-Minuten-Takt).
+// "sealev_dvr"/"sealev_ln" bleiben als Rückfallebene stehen, falls DMI die Parameter umbenennt —
+// an dieser Station existieren sie nicht.
+const HAVNEBY_OBS_PARAMS = ["sea_reg", "sealev_dvr", "sealev_ln"];
+// 48 h gemessen zu 96 h Vorhersage — dieselbe Aufteilung wie in Glückstadt (PEGELONLINE
+// start=P2D plus BSH_FORECAST_HOURS) und in den Rhein-Diagrammen: ein Drittel Messdaten,
+// zwei Drittel Prognose. Wer einen der beiden Werte ändert, verschiebt dieses Verhältnis.
+const HAVNEBY_MEASURED_HOURS = 48;
+const HAVNEBY_FORECAST_HOURS = 96;
+
+// Die DMI-API liefert absteigend (neueste zuerst) und schneidet beim Erreichen von `limit`
+// die ÄLTESTEN Werte ab — bei der Vorhersage also ausgerechnet die nächsten Stunden. Mit
+// limit=500 fing die 96-h-Kurve erst 13 h in der Zukunft an. Das Limit muss deshalb immer
+// über der erwarteten Punktzahl liegen; 12 je Stunde lässt bei 10-Minuten-Takt Faktor 2 Luft.
+function dmiLimit(hours){ return hours * 12; }
 const HAVNEBY_SYLTEXPRESS_LIMIT = 250; // cm — SyltExpress stellt bei HW ein
 const HAVNEBY_ROMOEXPRESS_LIMIT = 170; // cm — RømøExpress stellt bei HW ein
 
+function dmiPoints(features, timeKey){
+  return (features || [])
+    .map(f => ({ timestamp: f.properties[timeKey], value: f.properties.value }))
+    .filter(p => p.timestamp && Number.isFinite(p.value))
+    // Die DMI-API liefert absteigend (neueste zuerst) und kennt keinen Sortierparameter,
+    // deshalb wird hier aufsteigend sortiert — die Diagramme brauchen es so.
+    .sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
+}
+
 async function fetchDmiObservations(stationId){
-  const from = new Date(Date.now() - 48*3600*1000).toISOString();
-  for(const parameterId of ["sealev_dvr", "sealev_ln"]){
+  const from = new Date(Date.now() - HAVNEBY_MEASURED_HOURS*3600*1000).toISOString();
+  for(const parameterId of HAVNEBY_OBS_PARAMS){
     try{
-      const url = `${DMI_API}/collections/observation/items?stationId=${stationId}&parameterId=${parameterId}&datetime=${from}/..&limit=500&sortorder=observed,ASC`;
+      // Kein sortorder-Parameter: die DMI-API beantwortet ihn inzwischen mit
+      // HTTP 400 "Unknown sortorder" — und zwar in jeder Schreibweise. Bis Version 5.1 stand
+      // "sortorder=observed,ASC" in der URL; zusammen mit dem stillen `continue` unten hat das
+      // jeden Fehlschlag verschluckt.
+      const url = `${DMI_API}/collections/observation/items?stationId=${stationId}&parameterId=${parameterId}&datetime=${from}/..&limit=${dmiLimit(HAVNEBY_MEASURED_HOURS)}`;
       const res = await fetch(url);
-      if(!res.ok) continue;
+      if(!res.ok){ console.warn(`DMI Messwerte ${stationId}/${parameterId}: HTTP ${res.status}`); continue; }
       const data = await res.json();
-      const pts = (data.features || [])
-        .map(f => ({ timestamp: f.properties.observed, value: f.properties.value }))
-        .filter(p => typeof p.value === "number");
+      const pts = dmiPoints(data.features, "observed");
       if(pts.length) return pts;
-    }catch(e){ /* try next parameterId */ }
+      console.warn(`DMI Messwerte ${stationId}/${parameterId}: keine Werte im Zeitraum`);
+    }catch(e){ console.warn(`DMI Messwerte ${stationId}/${parameterId}:`, e); }
   }
   return [];
 }
 
 async function fetchDmiTidewaterCurve(stationId){
   const now = new Date().toISOString();
-  const to = new Date(Date.now() + 48*3600*1000).toISOString();
-  const url = `${DMI_API}/collections/tidewater/items?stationId=${stationId}&predictionType=10minutes&datetime=${now}/${to}&limit=500`;
+  const to = new Date(Date.now() + HAVNEBY_FORECAST_HOURS*3600*1000).toISOString();
+  const url = `${DMI_API}/collections/tidewater/items?stationId=${stationId}&predictionType=10minutes&datetime=${now}/${to}&limit=${dmiLimit(HAVNEBY_FORECAST_HOURS)}`;
   const res = await fetch(url);
   if(!res.ok) throw new Error("DMI Gezeitenkurve: HTTP " + res.status);
   const data = await res.json();
-  return (data.features || [])
-    .map(f => ({ timestamp: f.properties.predictionTime, value: f.properties.value }))
-    .filter(p => typeof p.value === "number")
-    .sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
+  return dmiPoints(data.features, "predictionTime");
 }
 
 async function fetchDmiTideEvents(stationId){
@@ -1377,7 +1438,7 @@ async function fetchDmiTideEvents(stationId){
       event: f.properties.predictionType === "maximum" ? "HW" : "NW",
       value: f.properties.value
     }))
-    .filter(e => typeof e.value === "number" && new Date(e.timestamp).getTime() >= now)
+    .filter(e => Number.isFinite(e.value) && new Date(e.timestamp).getTime() >= now)
     .sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
 }
 
@@ -1408,14 +1469,45 @@ function renderHavnebyVisuals(){
   if(!havnebyCache) return;
   const chartSvg = document.getElementById("chart-HAVNEBY");
   const box = measureChart(chartSvg, CHART_MIN_W, CHART_MIN_H);
+  // scaleWith:false — anders als die Fährgrenzen am Rhein sind das Sturmflutmarken, die weit
+  // über dem gewöhnlichen Gezeitenhub liegen. Sie dürfen die Y-Skala nicht dauerhaft aufziehen
+  // und erscheinen erst, wenn der Wasserstand sie erreichen könnte (siehe buildChart).
   const built = buildChart(havnebyCache.measured, havnebyCache.forecast, "cm", box, [
-    { value: HAVNEBY_SYLTEXPRESS_LIMIT, label: "250 cm · SyltExpress stellt bei HW ein", color: '--chart-threshold'  },
-    { value: HAVNEBY_ROMOEXPRESS_LIMIT, label: "170 cm · RømøExpress stellt bei HW ein", color: '--chart-threshold2' }
+    { value: HAVNEBY_SYLTEXPRESS_LIMIT, label: "250 cm · SyltExpress stellt bei HW ein", color: '--chart-threshold',  scaleWith: false },
+    { value: HAVNEBY_ROMOEXPRESS_LIMIT, label: "170 cm · RømøExpress stellt bei HW ein", color: '--chart-threshold2', scaleWith: false }
   ]);
   chartSvg.setAttribute("viewBox", `0 0 ${box.w} ${box.h}`);
   chartSvg.innerHTML = built.svg;
   chartStates["HAVNEBY"] = built.state;
   attachHover("HAVNEBY", built.state, "cm");
+  renderHavnebyThreshNote(built);
+}
+
+// "SyltExpress"/"RømøExpress" aus "250 cm · SyltExpress stellt bei HW ein"
+function threshShortName(t){
+  return (t.label || "").split("·").pop().trim().split(" ")[0] || "Fährgrenze";
+}
+
+// Zwei Anzeigen hängen daran, welche Grenzen tatsächlich im Diagramm liegen:
+// die Legende (sonst sucht man nach einer Linie, die gar nicht gezeichnet wurde) und der
+// Abstandshinweis für die nächstliegende ausgeblendete Grenze.
+function renderHavnebyThreshNote(built){
+  const legendEl = document.getElementById("legend-thresh-HAVNEBY");
+  if(legendEl){
+    legendEl.innerHTML = (built.shownThresholds || []).map(t =>
+      `&nbsp;&nbsp;<span class="legend-dot" style="background:none; border-top:2px dashed var(${t.color}); height:0;"></span>${threshShortName(t)}`
+    ).join("");
+  }
+
+  const el = document.getElementById("forecast-meta-HAVNEBY");
+  if(!el) return;
+  const base = "Vorhersage: astronomische Gezeitenkurve (DMI)";
+  const hidden = (built.hiddenThresholds || []).filter(t => t.value > (built.dataMax ?? -Infinity));
+  if(!hidden.length){ el.textContent = base; return; }
+  const next = hidden.reduce((a,b) => a.value <= b.value ? a : b);
+  // Bewusst nicht in der Warnfarbe .thresh-line wie am Rhein: dort benennt die Zeile die
+  // geltende Fährgrenze, hier sagt sie nur, wie weit es bis dahin noch ist.
+  el.innerHTML = `${base}<br><span style="color:var(${next.color});">${threshShortName(next)}-Grenze ${next.value} cm: noch ${Math.round(next.value - built.dataMax)} cm</span>`;
 }
 
 async function loadHavneby(){
@@ -1423,36 +1515,49 @@ async function loadHavneby(){
   errBox.style.display = "none";
   try{
     const [measured, forecast, events] = await Promise.all([
-      fetchDmiObservations(HAVNEBY_STATION_ID),
-      fetchDmiTidewaterCurve(HAVNEBY_STATION_ID),
-      fetchDmiTideEvents(HAVNEBY_STATION_ID)
+      fetchDmiObservations(HAVNEBY_OBS_STATION_ID),
+      fetchDmiTidewaterCurve(HAVNEBY_TIDE_STATION_ID),
+      fetchDmiTideEvents(HAVNEBY_TIDE_STATION_ID)
     ]);
 
     if(!measured.length && !forecast.length) throw new Error("Havneby: keine Daten verfügbar");
 
-    const lastM = measured.length ? measured[measured.length-1] : forecast[0];
-    document.getElementById("value-HAVNEBY").classList.remove("skeleton");
-    document.getElementById("value-HAVNEBY").innerHTML = `${Math.round(lastM.value)} <span class="unit">cm</span>`;
-
+    const valueEl = document.getElementById("value-HAVNEBY");
     const trendEl = document.getElementById("trend-HAVNEBY");
-    if(measured.length >= 2){
-      const diff = measured[measured.length-1].value - measured[measured.length-2].value;
-      trendEl.className = "trend " + (diff > 0.5 ? "up" : diff < -0.5 ? "down" : "flat");
-      trendEl.textContent = (diff > 0.5 ? "▲ steigend" : diff < -0.5 ? "▼ fallend" : "● stabil");
+    const metaEl  = document.getElementById("meta-HAVNEBY");
+    valueEl.classList.remove("skeleton");
+
+    if(measured.length){
+      const lastM = measured[measured.length-1];
+      valueEl.innerHTML = `${Math.round(lastM.value)} <span class="unit">cm</span>`;
+      metaEl.innerHTML = `Letzte Messung: <b>${fmtTime(lastM.timestamp)}</b> Uhr`;
+      if(measured.length >= 2){
+        const diff = lastM.value - measured[measured.length-2].value;
+        trendEl.className = "trend " + (diff > 0.5 ? "up" : diff < -0.5 ? "down" : "flat");
+        trendEl.textContent = (diff > 0.5 ? "▲ steigend" : diff < -0.5 ? "▼ fallend" : "● stabil");
+      }else{
+        trendEl.className = "trend flat";
+        trendEl.textContent = "Gezeiten";
+      }
     }else{
+      // Ohne Messreihe wird bewusst kein Zahlenwert gezeigt: der erste Prognosewert sähe aus wie
+      // eine Messung und hat den Ausfall der Messabfrage bis Version 5.1 verdeckt. Die
+      // Gezeitenvorhersage bleibt sichtbar, aber sie wird als solche gekennzeichnet.
+      valueEl.innerHTML = `— <span class="unit">cm</span>`;
       trendEl.className = "trend flat";
-      trendEl.textContent = "Gezeiten";
+      trendEl.textContent = "keine Messung";
+      metaEl.innerHTML = `Letzte Messung: <b>—</b>`;
+      errBox.style.display = "block";
+      errBox.innerHTML = `Keine Messwerte von der DMI-Station ${HAVNEBY_OBS_STATION_ID} (Havneby Havn II) — dargestellt ist nur die astronomische Gezeitenvorhersage.`;
     }
 
-    document.getElementById("meta-HAVNEBY").innerHTML = `Letzte Messung: <b>${fmtTime(lastM.timestamp)}</b> Uhr`;
-
-    havnebyCache = { measured: measured.length ? measured : [lastM], forecast };
+    havnebyCache = { measured, forecast };
     renderHavnebyVisuals();
     renderHavnebyTideEvents(events);
   }catch(err){
     console.error(err);
     errBox.style.display = "block";
-    errBox.innerHTML = `Daten für Havneby konnten nicht geladen werden (DMI Open Data, Station ${HAVNEBY_STATION_ID}).`;
+    errBox.innerHTML = `Daten für Havneby konnten nicht geladen werden (DMI Open Data, Messung ${HAVNEBY_OBS_STATION_ID} / Gezeiten ${HAVNEBY_TIDE_STATION_ID}).`;
     renderHavnebyTideEvents([]);
   }
 }
