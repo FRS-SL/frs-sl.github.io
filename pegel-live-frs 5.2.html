@@ -42,10 +42,15 @@
     --heading: var(--frs-red);
     --subheading: var(--frs-dark-blue);
 
-    --trend-up-bg: var(--frs-red-dim);
-    --trend-up-fg: var(--frs-red);
-    --trend-down-bg: rgba(15,140,130,0.12);
-    --trend-down-fg: var(--mid-green);
+    /* Trendkärtchen nach Bewertung, nicht nach Richtung: ob "steigend" gut oder schlecht ist,
+       hängt vom GlW bzw. vom Polster zur Fährgrenze ab (siehe rhineTrendClass/marginClass).
+       warn-fg ist dunkler als --chart-threshold2, damit die 11-px-Schrift lesbar bleibt. */
+    --trend-bad-bg: var(--frs-red-dim);
+    --trend-bad-fg: var(--frs-red);
+    --trend-warn-bg: rgba(184,119,10,0.14);
+    --trend-warn-fg: #9a6400;
+    --trend-good-bg: rgba(15,140,130,0.12);
+    --trend-good-fg: var(--mid-green);
     --trend-flat-fg: var(--dark-grey);
 
     --chart-grid: #e2e2ea;
@@ -60,12 +65,6 @@
     --chart-hover-line: var(--frs-dark-blue);
     --tooltip-bg: var(--white);
     --tooltip-border: var(--mid-grey);
-
-    --gauge-band-a: #e9e9ee;
-    --gauge-band-b: var(--frs-dark-blue);
-    --gauge-frame: var(--panel-line);
-    --gauge-mw: var(--dark-grey);
-    --gauge-current: var(--frs-red);
 
     --status-live: var(--mid-green);
     --status-error: var(--frs-red);
@@ -87,10 +86,12 @@
     --heading: var(--frs-red);
     --subheading: var(--light-blue);
 
-    --trend-up-bg: rgba(240,20,10,0.18);
-    --trend-up-fg: #ff5b50;
-    --trend-down-bg: rgba(0,215,175,0.14);
-    --trend-down-fg: var(--light-green);
+    --trend-bad-bg: rgba(240,20,10,0.18);
+    --trend-bad-fg: #ff5b50;
+    --trend-warn-bg: rgba(224,160,32,0.16);
+    --trend-warn-fg: #e0a020;
+    --trend-good-bg: rgba(0,215,175,0.14);
+    --trend-good-fg: var(--light-green);
     --trend-flat-fg: #9a9ac0;
 
     --chart-grid: #26264a;
@@ -105,12 +106,6 @@
     --chart-hover-line: var(--light-grey);
     --tooltip-bg: #0c0c22;
     --tooltip-border: #2b2b52;
-
-    --gauge-band-a: #1f1f42;
-    --gauge-band-b: var(--light-blue);
-    --gauge-frame: #2b2b52;
-    --gauge-mw: #9a9ac0;
-    --gauge-current: #ff5b50;
 
     --status-live: var(--light-green);
     --status-error: #ff5b50;
@@ -240,21 +235,40 @@
   }
   .settings-list .settings-group-label:first-child{margin-top:0;}
   .settings-item{
-    display:flex; align-items:center; gap:9px;
+    display:flex; align-items:flex-start; gap:9px;
     padding:6px 4px; border-radius:6px; cursor:pointer;
     font-size:12.5px; color:var(--text-body);
   }
   .settings-item:hover{background:var(--bg-deep);}
   .settings-item input[type="checkbox"]{
     width:15px; height:15px; accent-color:var(--frs-red); cursor:pointer; flex-shrink:0;
+    margin-top:2px;
   }
+  .settings-item-label{ flex:1 1 auto; min-width:0; overflow-wrap:break-word; }
   .settings-item span.dim{color:var(--text-muted); font-size:10.5px; margin-left:auto; flex-shrink:0;}
+
+  .settings-backdrop{ display:none; position:fixed; inset:0; background:rgba(12,12,34,0.5); z-index:19; }
+  @media (max-width:640px){
+    .settings-backdrop.open{ display:block; }
+    .settings-panel{
+      position:fixed; top:50%; left:50%; right:auto;
+      transform:translate(-50%, -50%);
+      width:calc(100vw - 32px); max-width:340px;
+      max-height:calc(100vh - 64px); overflow-y:auto;
+    }
+  }
 
   .card.panel-hidden, .helgoland-card.panel-hidden, .helgoland-section.panel-hidden{display:none;}
 
+  /* Kachelhöhe ist adaptiv: das Grid gibt je Zeile die Höhe der höchsten Karte vor
+     (grid-auto-rows bleibt bewusst auf "auto"), und in jeder Karte nimmt das Diagramm
+     den dabei frei werdenden Platz auf — statt ihn als Leerraum stehen zu lassen.
+     Siehe .chart-wrap / .chart-svg weiter unten. */
   .grid{
     display:grid;
     grid-template-columns:repeat(3, 1fr);
+    grid-auto-rows:auto;
+    align-items:stretch;
     gap:20px;
   }
   @media (max-width:980px){ .grid{grid-template-columns:1fr 1fr;} }
@@ -306,31 +320,42 @@
     font-size:11px; font-weight:500; padding:4px 10px; border-radius:20px;
     width:fit-content;
   }
-  .trend.up{color:var(--trend-up-fg); background:var(--trend-up-bg);}
-  .trend.down{color:var(--trend-down-fg); background:var(--trend-down-bg);}
+  .trend.bad{color:var(--trend-bad-fg); background:var(--trend-bad-bg);}
+  .trend.warn{color:var(--trend-warn-fg); background:var(--trend-warn-bg);}
+  .trend.good{color:var(--trend-good-fg); background:var(--trend-good-bg);}
   .trend.flat{color:var(--trend-flat-fg); background:var(--light-grey);}
   :root[data-theme="dark"] .trend.flat{background:#1f1f42;}
 
   /* --- chart --- */
   .chart-wrap{
-    flex:1;
+    flex:1 1 auto;
     display:flex;
     flex-direction:column;
-    justify-content:center;
     margin:6px 0 16px;
-    min-height:210px;
+    min-height:0;
     position:relative;
   }
   .chart-label-row{
-    display:flex; justify-content:space-between; align-items:center;
-    font-size:9.5px; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:6px;
+    display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px 10px;
+    font-size:10.5px; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:6px;
     font-family:var(--body); font-weight:500;
   }
   .legend-dot{display:inline-block; width:9px; height:2px; background:var(--chart-measured); margin-right:4px; vertical-align:middle;}
   .legend-dot.fc{background:none; border-top:2px dashed var(--chart-forecast); width:9px; height:0;}
   .legend-dot.thresh{background:none; border-top:2px dashed var(--chart-threshold); width:9px; height:0;}
   .legend-dot.thresh2{background:none; border-top:2px dashed var(--chart-threshold2); width:9px; height:0;}
-  .chart-svg{width:100%; height:200px; display:block; cursor:crosshair;}
+  /* flex-basis 0 ist wichtig: die Höhe kommt damit ausschließlich vom verfügbaren Platz und
+     nie aus dem SVG-Inhalt. Sonst würde das Setzen der viewBox die Layouthöhe verändern und
+     der ResizeObserver sich selbst immer wieder auslösen. */
+  .chart-svg{
+    flex:1 1 0;
+    width:100%;
+    min-height:190px;
+    max-height:320px;  /* darüber wird das Diagramm hochkant und damit unleserlich */
+    margin:auto 0;     /* Rest, den max-height übriglässt, gleichmäßig ober-/unterhalb verteilen */
+    display:block;
+    cursor:crosshair;
+  }
 
   .chart-tooltip{
     position:absolute;
@@ -349,17 +374,17 @@
     box-shadow:0 4px 14px rgba(0,0,0,0.18);
   }
   .chart-tooltip b{font-family:var(--display); font-size:13px;}
+  /* auf schmalen Displays darf der Tooltip nie breiter als die Karte werden —
+     sonst kann placeTooltip() ihn nicht mehr in den sichtbaren Bereich klemmen */
+  @media (max-width:640px){
+    .chart-tooltip{max-width:calc(100% - 8px); white-space:normal;}
+  }
 
   .foot-row{
-    display:flex; gap:16px; align-items:center;
     border-top:1px solid var(--panel-line);
     padding-top:14px;
   }
-  .gauge-col{display:flex; flex-direction:column; align-items:center; gap:4px; width:40px; flex-shrink:0;}
-  .gauge-svg{width:26px; height:90px;}
-  .gauge-caption{font-size:7.5px; color:var(--text-muted); letter-spacing:0.05em; text-align:center; font-family:var(--body); font-weight:500;}
-
-  .meta-col{flex:1; font-size:11px; color:var(--text-muted); line-height:1.7;}
+  .meta-col{font-size:11.5px; color:var(--text-muted); line-height:1.7;}
   .meta-col b{color:var(--text-primary); font-weight:500;}
   .meta-col .fc-line{color:var(--chart-forecast);}
   .meta-col .thresh-line{color:var(--frs-red); font-weight:500;}
@@ -419,7 +444,7 @@
     display:flex; flex-direction:column; gap:10px;
   }
   .precip-region{font-size:12.5px; font-weight:700; color:var(--text-primary); font-family:var(--display);}
-  .precip-place{font-size:10px; color:var(--text-muted); margin-top:-8px;}
+  .precip-place{font-size:10px; color:var(--text-muted); margin-top:4px;}
   .precip-bars{
     display:flex; gap:14px; align-items:flex-end; height:74px;
   }
@@ -480,11 +505,13 @@
   @media (max-width:640px){ .hg-charts{grid-template-columns:1fr;} }
   .hg-chart-wrap{position:relative;}
   .hg-chart-label{
-    font-size:9.5px; letter-spacing:0.05em; color:var(--text-muted); margin-bottom:6px;
+    font-size:10.5px; letter-spacing:0.04em; color:var(--text-muted); margin-bottom:6px;
     font-family:var(--body); font-weight:500; text-transform:uppercase;
     display:flex; align-items:center; gap:4px; flex-wrap:wrap;
   }
-  .hg-chart-svg{width:100%; height:130px; display:block; cursor:crosshair;}
+  /* 160px statt 130px: die Achsenbeschriftung braucht mit 11px zwei Zeilen à ~14px unter dem
+     Plot — bei 130px bliebe für die Kurve selbst zu wenig übrig. */
+  .hg-chart-svg{width:100%; height:160px; display:block; cursor:crosshair;}
   .hg-note{font-size:10.5px; color:var(--text-muted); margin-top:12px; line-height:1.5;}
   .hg-err{color:var(--frs-red); font-size:12px; margin-top:8px; line-height:1.5;}
 
@@ -511,7 +538,7 @@
         <span class="eyebrow">Rhein · Elbe · Nordsee</span>
       </div>
       <h1>Pegel Live</h1>
-      <span class="river-tag" id="riverTag">Worms · Mainz · Oestrich · Kaub · Glückstadt · Havneby (DK) — je Fluss flussabwärts sortiert · plus Wind &amp; Wellenhöhe Helgoland/Brunsbüttel</span>
+      <span class="river-tag" id="riverTag">Worms · Mainz · Oestrich · Bingen · Kaub · Glückstadt · Havneby (DK) — je Fluss flussabwärts sortiert · plus Wind &amp; Wellenhöhe Helgoland/Brunsbüttel</span>
     </div>
     <div class="status" id="statusBox">
       <div class="status-row">
@@ -519,6 +546,7 @@
           <button id="settingsToggle" type="button" aria-haspopup="true" aria-expanded="false" aria-controls="settingsPanel">
             <span class="gear">⚙</span> Pegel ein-/ausblenden
           </button>
+          <div class="settings-backdrop" id="settingsBackdrop"></div>
           <div class="settings-panel" id="settingsPanel" role="menu">
             <h3>Anzeige</h3>
             <div class="settings-list" id="settingsList"><!-- Checkboxen werden per JS befüllt --></div>
@@ -541,11 +569,14 @@
     <!-- cards injected by JS, in ascending Rhein-km order -->
   </div>
 
+  <!-- Die Diagramm-SVGs tragen bewusst keine viewBox im Markup: sie wird beim Zeichnen auf die
+       gemessene Pixelgröße gesetzt (siehe measureChart/buildChart). Ein fester Wert hier würde
+       den Inhalt bis zum ersten Zeichnen verzerren und beim Lesen des Codes in die Irre führen. -->
   <section class="helgoland-section" id="helgolandSection">
     <div class="helgoland-head">
       <span class="eyebrow">Seewetter</span>
       <h2>Wind &amp; Wellenhöhe Helgoland &amp; Brunsbüttel</h2>
-      <span class="river-tag">Aktuelle Werte &amp; 48h-Vorhersage — relevant für den Halunder Jet (Helgoland-Fähre)</span>
+      <span class="river-tag">Aktuelle Werte &amp; 48h-Vorhersage — relevant für den Halunder Jet (Helgoland-Fähre) · <span class="legend-dot"></span>gemessen&nbsp;&nbsp;<span class="legend-dot fc"></span>prognose</span>
     </div>
     <div class="helgoland-card" id="helgolandCard">
       <div class="glow"></div>
@@ -579,17 +610,17 @@
       <div class="hg-charts">
         <div class="hg-chart-wrap">
           <div class="hg-chart-label">Windgeschwindigkeit Helgoland 48h · kn</div>
-          <svg class="hg-chart-svg" id="hg-wind-chart" viewBox="0 0 320 130" preserveAspectRatio="none"></svg>
+          <svg class="hg-chart-svg" id="hg-wind-chart" preserveAspectRatio="none"></svg>
           <div class="chart-tooltip" id="hg-tooltip-wind"></div>
         </div>
         <div class="hg-chart-wrap">
           <div class="hg-chart-label">Wellenhöhe Helgoland 48h · m <span class="legend-dot thresh"></span> Halunder Jet stellt ein</div>
-          <svg class="hg-chart-svg" id="hg-wave-chart" viewBox="0 0 320 130" preserveAspectRatio="none"></svg>
+          <svg class="hg-chart-svg" id="hg-wave-chart" preserveAspectRatio="none"></svg>
           <div class="chart-tooltip" id="hg-tooltip-wave"></div>
         </div>
         <div class="hg-chart-wrap">
           <div class="hg-chart-label">Windgeschwindigkeit Brunsbüttel 48h · kn <span class="legend-dot thresh"></span> Brunsbüttel wird nicht angefahren</div>
-          <svg class="hg-chart-svg" id="hg-bruns-chart" viewBox="0 0 320 130" preserveAspectRatio="none"></svg>
+          <svg class="hg-chart-svg" id="hg-bruns-chart" preserveAspectRatio="none"></svg>
           <div class="chart-tooltip" id="hg-tooltip-bruns"></div>
         </div>
       </div>
@@ -618,17 +649,42 @@
 </div>
 
 <script>
+// --- Betriebliche Bewertungsgrößen [Lars, 27.11.2026] ---
+// Bewusst am Skriptanfang: STATIONS und die Render-Funktionen greifen darauf zu, und setTheme()
+// zeichnet im Dark Mode schon beim Laden (siehe Deklarationsreihenfolge in CLAUDE.md).
+// Fährgrenze im Pegeldiagramm erst einblenden, wenn die Kurve (Messung + Prognose) bis auf
+// diesen Abstand herankommt — sonst zoomt die Y-Achse auf den Verlauf (siehe buildChart).
+const THRESH_SHOW_CM = 30;
+// Ampel für das Polster zur Fährgrenze im Gezeiten-Ausblick: ab 15 cm grün, über 5 cm gelb,
+// bei 5 cm oder weniger rot (siehe marginClass).
+const MARGIN_GOOD_CM = 15;
+const MARGIN_BAD_CM  = 5;
+
 // grouped by Gewässer, each group ordered ascending by Fluss-km (flow direction downstream)
+// limits: Fährgrenzen des Pegels. kind "lower" = Fähre stellt bei Unterschreiten ein,
+// kind "upper" = bei Überschreiten (obere Rhein-Grenzen sind bei FRS noch zu erfragen — dann
+// als weiterer Eintrag mit kind "upper" ergänzen). name = Kurzname für Legende/Hinweise,
+// shortLabel = Diagrammbeschriftung, wenn label auf schmalen Karten nicht in die Plotbreite passt.
+// tidal: Gezeitenpegel — zeigt statt des 6-h-Trends den nächsten Scheitel (HW/NW).
 const STATIONS = [
   { id: "WORMS",      label: "Worms" },
   { id: "MAINZ",      label: "Mainz" },
-  { id: "OESTRICH",   label: "Oestrich",   threshold: 55, thresholdLabel: "55 cm · Fähre Michael stellt ein" },
-  { id: "KAUB",       label: "Kaub",       threshold: 55, thresholdLabel: "55 cm · Fähre Lorch-Niederheimbach stellt ein" },
-  { id: "GLÜCKSTADT", label: "Glückstadt", threshold: 334, thresholdLabel: "NW -0,4m Elbfähre kritisch" }
+  { id: "OESTRICH",   label: "Oestrich", limits: [
+    { value: 62, kind: "lower", name: "Fähre Michael",
+      label: "62 cm · Fähre Michael stellt ein", shortLabel: "62 cm · Michael" } ] },
+  { id: "BINGEN",     label: "Bingen" },
+  { id: "KAUB",       label: "Kaub", limits: [
+    { value: 58, kind: "lower", name: "Fähre Lorch-Niederheimbach",
+      label: "58 cm · Fähre Lorch-Niederheimbach stellt ein", shortLabel: "58 cm · Lorch-Niederheimbach" } ] },
+  { id: "GLÜCKSTADT", label: "Glückstadt", tidal: true, limits: [
+    { value: 334, kind: "lower", name: "Elbfähre",
+      label: "334 cm · NW -0,4m Elbfähre kritisch", shortLabel: "334 cm · Elbfähre kritisch" } ] }
 ];
 const API = "https://www.pegelonline.wsv.de/webservices/rest-api/v2";
 const REFRESH_MS = 5 * 60 * 1000;
-const GRID_STEP = 20; // cm, background scale (20/40/60/80...)
+// Mindestspanne der Y-Achse in cm: liegt der gemessene Bereich darunter, wird künstlich
+// aufgeweitet — sonst würde eine nahezu waagerechte Kurve bis ins Messrauschen gezoomt.
+const MIN_SPAN = 20;
 const chartStates = {}; // per-station scale info for hover lookups
 const stationCache = {}; // per-station last-loaded data, used to re-render on theme change
 // declared here (not near their render functions) so setTheme() can safely call
@@ -661,6 +717,7 @@ const themeToggle = document.getElementById("themeToggle");
 const themeKnob = document.getElementById("themeKnob");
 const settingsToggle = document.getElementById("settingsToggle");
 const settingsPanel = document.getElementById("settingsPanel");
+const settingsBackdrop = document.getElementById("settingsBackdrop");
 const settingsList = document.getElementById("settingsList");
 const helgolandSection = document.getElementById("helgolandSection");
 
@@ -677,6 +734,9 @@ function setVisible(key, isVisible){
   else visibility[key] = false;
   saveVisibility(visibility);
   applyVisibility(key);
+  // Eine ausgeblendete Karte hat keine Größe; ihr Diagramm wurde deshalb nur in der
+  // Mindestgröße gezeichnet. Nach dem Einblenden also neu zeichnen.
+  redrawAllCharts();
 }
 function buildSettingsPanel(){
   settingsList.innerHTML = "";
@@ -690,14 +750,14 @@ function buildSettingsPanel(){
     const item = document.createElement("label");
     item.className = "settings-item";
     const checked = visibility[s.id] !== false;
-    item.innerHTML = `<input type="checkbox" data-key="${s.id}" ${checked ? "checked" : ""}> ${s.label}`;
+    item.innerHTML = `<input type="checkbox" data-key="${s.id}" ${checked ? "checked" : ""}><span class="settings-item-label">${s.label}</span>`;
     settingsList.appendChild(item);
   });
 
   const havnebyItem = document.createElement("label");
   havnebyItem.className = "settings-item";
   const havnebyChecked = visibility["HAVNEBY"] !== false;
-  havnebyItem.innerHTML = `<input type="checkbox" data-key="HAVNEBY" ${havnebyChecked ? "checked" : ""}> Havneby (DK)`;
+  havnebyItem.innerHTML = `<input type="checkbox" data-key="HAVNEBY" ${havnebyChecked ? "checked" : ""}><span class="settings-item-label">Havneby (DK)</span>`;
   settingsList.appendChild(havnebyItem);
 
   const seaLabel = document.createElement("div");
@@ -708,7 +768,7 @@ function buildSettingsPanel(){
   const hgItem = document.createElement("label");
   hgItem.className = "settings-item";
   const hgChecked = visibility["HELGOLAND"] !== false;
-  hgItem.innerHTML = `<input type="checkbox" data-key="HELGOLAND" ${hgChecked ? "checked" : ""}> Wind &amp; Wellenhöhe Helgoland`;
+  hgItem.innerHTML = `<input type="checkbox" data-key="HELGOLAND" ${hgChecked ? "checked" : ""}><span class="settings-item-label">Wind &amp; Wellenhöhe Helgoland</span>`;
   settingsList.appendChild(hgItem);
 
   settingsList.querySelectorAll('input[type="checkbox"]').forEach(cb => {
@@ -716,25 +776,25 @@ function buildSettingsPanel(){
   });
 }
 buildSettingsPanel();
-STATIONS.forEach(s => applyVisibility(s.id));
-applyVisibility("HAVNEBY");
-applyVisibility("HELGOLAND");
 
 settingsToggle.addEventListener("click", (e) => {
   e.stopPropagation();
   const isOpen = settingsPanel.classList.toggle("open");
   settingsToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  settingsBackdrop.classList.toggle("open", isOpen);
 });
 document.addEventListener("click", (e) => {
   if(!settingsPanel.classList.contains("open")) return;
   if(settingsPanel.contains(e.target) || settingsToggle.contains(e.target)) return;
   settingsPanel.classList.remove("open");
   settingsToggle.setAttribute("aria-expanded", "false");
+  settingsBackdrop.classList.remove("open");
 });
 document.addEventListener("keydown", (e) => {
   if(e.key === "Escape" && settingsPanel.classList.contains("open")){
     settingsPanel.classList.remove("open");
     settingsToggle.setAttribute("aria-expanded", "false");
+    settingsBackdrop.classList.remove("open");
   }
 });
 
@@ -780,20 +840,17 @@ STATIONS.forEach(s => {
     <div class="chart-wrap" id="chartwrap-${s.id}">
       <div class="chart-label-row">
         <span>VERLAUF 48H · SKALA IN CM</span>
-        <span><span class="legend-dot"></span>gemessen&nbsp;&nbsp;<span class="legend-dot fc"></span>prognose${s.threshold !== undefined ? '&nbsp;&nbsp;<span class="legend-dot thresh"></span>fährgrenze' : ''}</span>
+        <span><span class="legend-dot"></span>gemessen&nbsp;&nbsp;<span class="legend-dot fc"></span>prognose<span id="legend-thresh-${s.id}"></span></span>
       </div>
-      <svg class="chart-svg" id="chart-${s.id}" viewBox="0 0 640 200" preserveAspectRatio="none"></svg>
+      <svg class="chart-svg" id="chart-${s.id}" preserveAspectRatio="none"></svg>
       <div class="chart-tooltip" id="tooltip-${s.id}"></div>
     </div>
 
     <div class="foot-row">
-      <div class="gauge-col">
-        <svg class="gauge-svg" id="gauge-${s.id}" viewBox="0 0 52 220" preserveAspectRatio="none"></svg>
-        <span class="gauge-caption">PEGEL&shy;LATTE</span>
-      </div>
       <div class="meta-col">
         <div id="meta-${s.id}">Letzte Messung: —</div>
         <div id="forecast-meta-${s.id}">Prognose: —</div>
+        <div id="limit-meta-${s.id}"></div>
       </div>
     </div>
     <div class="err-msg" id="err-${s.id}" style="display:none;"></div>
@@ -818,17 +875,17 @@ STATIONS.forEach(s => {
       <h2 class="station-name">Havneby</h2>
       <span class="station-km">Rømø · DK</span>
     </div>
-    <div class="water-name">Nordsee / Wattenmeer · DMI-Gezeitenpegel 26136</div>
+    <div class="water-name">Nordsee / Wattenmeer · DMI-Pegel Havneby Havn</div>
     <div class="value-row">
       <div class="value skeleton" id="value-HAVNEBY">— <span class="unit">cm</span></div>
       <div class="trend flat" id="trend-HAVNEBY">wird geladen…</div>
     </div>
     <div class="chart-wrap" id="chartwrap-HAVNEBY">
       <div class="chart-label-row">
-        <span>GEZEITEN 48H · SKALA IN CM</span>
-        <span><span class="legend-dot"></span>gemessen&nbsp;&nbsp;<span class="legend-dot fc"></span>vorhersage&nbsp;&nbsp;<span class="legend-dot thresh"></span>SyltExpress&nbsp;&nbsp;<span class="legend-dot thresh2"></span>RømøExpress</span>
+        <span>VERLAUF 48H · SKALA IN CM</span>
+        <span><span class="legend-dot"></span>gemessen&nbsp;&nbsp;<span class="legend-dot fc"></span>vorhersage<span id="legend-thresh-HAVNEBY"></span></span>
       </div>
-      <svg class="chart-svg" id="chart-HAVNEBY" viewBox="0 0 640 200" preserveAspectRatio="none"></svg>
+      <svg class="chart-svg" id="chart-HAVNEBY" preserveAspectRatio="none"></svg>
       <div class="chart-tooltip" id="tooltip-HAVNEBY"></div>
     </div>
     <div class="foot-row">
@@ -846,6 +903,45 @@ STATIONS.forEach(s => {
   grid.appendChild(card);
 }
 
+// erst hier anwenden: Stations- und Havneby-Karten existieren jetzt im DOM.
+// Vorher lief der Aufruf ins Leere (getElementById fand die Karte noch nicht),
+// wodurch eine gespeicherte "ausgeblendet"-Einstellung nach einem Reload erst
+// nach zweimaligem Toggle tatsächlich griff.
+STATIONS.forEach(s => applyVisibility(s.id));
+applyVisibility("HAVNEBY");
+applyVisibility("HELGOLAND");
+
+// --- Neuzeichnen bei Größenänderung ---
+// Die viewBox eines Diagramms entspricht seiner Pixelgröße (siehe buildChart), also muss sie
+// jeder Größenänderung folgen: Fensterbreite, Geräteorientierung, Ein-/Ausblenden von Karten
+// und die adaptive Kartenhöhe. Die zuletzt gezeichnete Größe wird gemerkt, damit ein Neuzeichnen
+// den Observer nicht endlos wieder auslösen kann.
+function redrawAllCharts(){
+  Object.keys(stationCache).forEach(id => renderStationVisuals(id));
+  renderHavnebyVisuals();
+  renderHelgolandVisuals();
+}
+// auf Modulebene halten, damit der Observer nicht eingesammelt werden kann
+let chartResizeObserver = null;
+if(window.ResizeObserver){
+  const lastSize = new WeakMap();
+  chartResizeObserver = new ResizeObserver(entries => {
+    let changed = false;
+    for(const e of entries){
+      const w = Math.round(e.contentRect.width), h = Math.round(e.contentRect.height);
+      if(w < 40 || h < 40) continue; // ausgeblendete Karte
+      const prev = lastSize.get(e.target);
+      if(!prev || prev.w !== w || prev.h !== h){ lastSize.set(e.target, { w, h }); changed = true; }
+    }
+    // Direkt zeichnen, ohne requestAnimationFrame: der Observer liefert ohnehin alle Änderungen
+    // eines Layoutdurchlaufs in einem einzigen Aufruf, und im Hintergrundtab liefe rAF gar nicht.
+    // Das Zeichnen selbst ändert keine Elementgröße (flex-basis 0 bei .chart-svg), zusätzlich
+    // stoppt der Größenvergleich oben jede mögliche Rückkopplung.
+    if(changed) redrawAllCharts();
+  });
+  document.querySelectorAll(".chart-svg, .hg-chart-svg").forEach(el => chartResizeObserver.observe(el));
+}
+
 function fmtTime(iso){
   try{
     const d = new Date(iso);
@@ -859,10 +955,147 @@ function fmtClock(ms){
   return new Date(ms).toLocaleTimeString("de-DE", { hour:"2-digit", minute:"2-digit" });
 }
 
-// --- big centered chart: 20cm background grid + vertical date/time gridlines + forecast tail + threshold line ---
-function buildChart(measured, forecast, unit, threshold, thresholdLabel, threshold2, threshold2Label){
-  const w = 640, h = 200;
-  const padL = 34, padR = 10, padT = 10, padB = 28;
+// --- Diagramme -----------------------------------------------------------------------------
+// Jedes Diagramm wird in seiner tatsächlichen Pixelgröße aufgebaut: die viewBox entspricht der
+// gemessenen Breite × Höhe des SVG-Elements. Nur dann ist eine font-size im SVG auch wirklich so
+// groß wie angegeben. Mit der früheren festen viewBox (640×200) staucht preserveAspectRatio="none"
+// den Inhalt horizontal — bei ~370px Kartenbreite auf 58% —, wodurch die Beschriftung schmal
+// gequetscht und unleserlich wurde. Ändert sich die Größe, zeichnet der chartResizeObserver neu.
+const CHART_MIN_W = 240, CHART_MIN_H = 150;
+const MINI_MIN_W  = 200, MINI_MIN_H  = 130;
+const AXIS_FONT   = 11;  // Achsenbeschriftung — bewusst so groß, dass sie auch mobil lesbar bleibt
+const THRESH_FONT = 10;  // Beschriftung der Fährgrenzen im Diagramm
+// Wie nah eine "weiche" Grenze (scaleWith:false) an die Daten heranrücken muss, damit sie
+// eingeblendet wird — als Anteil der Wertespanne des Verlaufs. Siehe buildChart().
+const THRESH_REACH = 0.25;
+// Y-Achse: immer genau vier Orientierungslinien. Der Wertebereich (min/max) wird davon nicht
+// berührt — die Kurve bleibt exakt gleich skaliert, nur die Achse wird anders beschriftet.
+const Y_LINES = 4;
+// Höhe, die eine Grenzbeschriftung neben ihrer Linie braucht: 4 px Abstand + Schrifthöhe +
+// Unterlänge (~2,5 px) + Halo (1,5 px). Mit nur 6 px Zuschlag ragte die Unterlänge bei kleiner
+// Plothöhe knapp über den Plotrand. buildChart weitet den Wertebereich so weit auf, dass dieses
+// Band in der Plotfläche liegt.
+const THRESH_LABEL_BAND = THRESH_FONT + 9;
+
+// Abstand der Kurve zu einer Grenze in cm: positiv = Polster, null oder negativ = Grenze
+// erreicht bzw. überschritten. Untere Grenze: tiefster Wert − Grenze; obere: Grenze − höchster Wert.
+function limitDistance(t, dataMin, dataMax){
+  return t.kind === "upper" ? t.value - dataMax : dataMin - t.value;
+}
+// Kleinstes Polster eines einzelnen Wertes zu allen Grenzen einer Station → { margin, limit }
+function limitMargin(value, limits){
+  let best = null;
+  (limits || []).forEach(l => {
+    if(typeof l.value !== "number") return;
+    const margin = limitDistance(l, value, value);
+    if(best === null || margin < best.margin) best = { margin, limit: l };
+  });
+  return best;
+}
+// Ampel für das Polster zur Fährgrenze [Lars, 27.11.2026]
+function marginClass(margin){
+  if(margin >= MARGIN_GOOD_CM) return "good";
+  if(margin > MARGIN_BAD_CM) return "warn";
+  return "bad";
+}
+
+// Textbreite in px für eine CSS-Schriftangabe. Der Canvas wird an der Funktion selbst gemerkt
+// (Funktionsdeklarationen unterliegen keiner Temporal Dead Zone).
+function textWidth(text, font){
+  if(!textWidth.ctx) textWidth.ctx = document.createElement("canvas").getContext("2d");
+  textWidth.ctx.font = font;
+  return textWidth.ctx.measureText(text).width;
+}
+// Langes Label, wenn es in die Plotbreite passt, sonst das Kurzlabel — auf schmalen Karten ragte
+// "58 cm · Fähre Lorch-Niederheimbach stellt ein" sonst links über die Y-Achse hinaus.
+function threshLabelFor(t, maxW, unit){
+  const full = t.label || (t.value + " " + unit);
+  if(!t.shortLabel) return full;
+  return textWidth(full, `700 ${THRESH_FONT}px Roboto, sans-serif`) <= maxW ? full : t.shortLabel;
+}
+
+// Legende einer Karte: nur die Grenzen, die tatsächlich gezeichnet wurden — sonst sucht man
+// nach einer Linie, die gar nicht im Bild ist.
+function renderThreshLegend(id, shown, nameFor){
+  const el = document.getElementById("legend-thresh-" + id);
+  if(!el) return;
+  el.innerHTML = (shown || []).map(t =>
+    `&nbsp;&nbsp;<span class="legend-dot" style="background:none; border-top:2px dashed var(${t.color || '--chart-threshold'}); height:0;"></span>${nameFor(t)}`
+  ).join("");
+}
+
+function measureChart(svg, minW, minH){
+  const r = svg.getBoundingClientRect();
+  return { w: Math.max(minW, Math.round(r.width)), h: Math.max(minH, Math.round(r.height)) };
+}
+function fmtAxis(v, decimals){
+  return v.toLocaleString("de-DE", { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+}
+
+function yAxis(min, max, yFor, padL, padR, w, decimals, gridColor, textColor){
+  let out = "";
+  for(let i=0;i<Y_LINES;i++){
+    const v = min + ((max - min) * i) / (Y_LINES - 1);
+    const y = yFor(v);
+    out += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w-padR}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-width="1"></line>`;
+    out += `<text x="${padL-7}" y="${(y+4).toFixed(1)}" fill="${textColor}" font-size="${AXIS_FONT}" text-anchor="end" font-family="Roboto, sans-serif">${fmtAxis(v, decimals)}</text>`;
+  }
+  return out;
+}
+
+// Die Beschriftung der äußeren Ticks wird links- bzw. rechtsbündig gesetzt statt zentriert —
+// zentriert ragte sie mit 11px über den Rand der viewBox hinaus und wurde abgeschnitten.
+function xAxis(t0, tRange, xFor, w, padL, padR, padT, plotH, ticks, gridColor, textColor){
+  let out = "";
+  for(let i=0;i<ticks;i++){
+    const t = t0 + (tRange * i) / (ticks - 1);
+    const x = xFor(t);
+    const anchor = i === 0 ? "start" : (i === ticks-1 ? "end" : "middle");
+    const tx = i === 0 ? padL : (i === ticks-1 ? w - padR : x);
+    out += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${(padT+plotH).toFixed(1)}" stroke="${gridColor}" stroke-width="1"></line>`;
+    out += `<text x="${tx.toFixed(1)}" y="${(padT+plotH+15).toFixed(1)}" fill="${textColor}" font-size="${AXIS_FONT}" text-anchor="${anchor}" font-family="Roboto, sans-serif">${fmtDate(t)}</text>`;
+    out += `<text x="${tx.toFixed(1)}" y="${(padT+plotH+29).toFixed(1)}" fill="${textColor}" font-size="${AXIS_FONT}" text-anchor="${anchor}" font-family="Roboto, sans-serif">${fmtClock(t)}</text>`;
+  }
+  return out;
+}
+
+// Gestrichelte Grenzlinie samt Beschriftung. thresholds ist eine Liste aus
+// { value, kind, label, shortLabel, color } — color ist der Name der CSS-Variablen der Linienfarbe.
+// Die Beschriftung steht auf der datenabgewandten Seite der Linie: bei einer unteren Grenze
+// darunter, bei einer oberen darüber — so liegt sie nicht im Verlauf und wird nicht verdeckt.
+// Den Platz dafür reserviert buildChart (THRESH_LABEL_BAND). Grenzen ohne kind (Minidiagramme)
+// behalten die bisherige Platzierung über der Linie.
+function thresholdLines(thresholds, yFor, w, padL, padR, padT, plotH, unit){
+  // Grenzlinie und Beschriftung gehören zur Bezugsebene und werden vor den Daten gezeichnet
+  // (siehe Reihenfolge in buildChart/buildMiniChart) — sie liegen also hinter der Kurve.
+  // paint-order="stroke" setzt einen Rand in Kartenfarbe um die Glyphen: damit laufen die
+  // senkrechten Rasterlinien nicht mitten durch die Schrift. Gegenüber der Kurve wirkt der
+  // Rand nicht mehr — das ist gewollt, die Kurve hat Vorrang.
+  const halo = cssVar('--panel');
+  const maxLabelW = (w - padL - padR) - 8;
+  let out = "";
+  (thresholds || []).forEach(t => {
+    if(typeof t.value !== "number") return;
+    const col = cssVar(t.color || '--chart-threshold');
+    const ty = yFor(t.value);
+    let labelY;
+    if(t.kind === "lower")      labelY = ty + 4 + THRESH_FONT; // unter der Linie
+    else if(t.kind === "upper") labelY = ty - 5;               // über der Linie
+    // ohne kind: nach oben klemmen, sonst rutscht die Beschriftung einer hoch liegenden Grenze aus dem Bild
+    else                        labelY = Math.max(padT + THRESH_FONT, ty - 5);
+    out += `
+      <line x1="${padL}" y1="${ty.toFixed(1)}" x2="${w-padR}" y2="${ty.toFixed(1)}" stroke="${col}" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.9"></line>
+      <text x="${w-padR}" y="${labelY.toFixed(1)}" fill="${col}" font-size="${THRESH_FONT}" font-weight="700" text-anchor="end" font-family="Roboto, sans-serif"
+            stroke="${halo}" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${threshLabelFor(t, maxLabelW, unit)}</text>
+    `;
+  });
+  return out;
+}
+
+// --- großes Pegeldiagramm: Y-Raster + Datums-/Zeitraster + Prognoseverlauf + Fährgrenzen ---
+function buildChart(measured, forecast, unit, box, thresholds){
+  const w = box.w, h = box.h;
+  const padL = 42, padR = 12, padT = 12, padB = 34;
   const plotW = w - padL - padR, plotH = h - padT - padB;
 
   const gridColor = cssVar('--chart-grid');
@@ -870,8 +1103,6 @@ function buildChart(measured, forecast, unit, threshold, thresholdLabel, thresho
   const measuredColor = cssVar('--chart-measured');
   const areaColor = cssVar('--chart-area');
   const forecastColor = cssVar('--chart-forecast');
-  const threshColor = cssVar('--chart-threshold');
-  const thresh2Color = cssVar('--chart-threshold2');
   const nowLineColor = cssVar('--chart-now-line');
   const nowDotColor = cssVar('--chart-now-dot');
 
@@ -880,16 +1111,54 @@ function buildChart(measured, forecast, unit, threshold, thresholdLabel, thresho
   const allPts = measPts.concat(fcPts).sort((a,b) => a.t - b.t);
 
   if(allPts.length < 2){
-    return { svg: `<text x="${w/2}" y="${h/2}" fill="${textColor}" font-size="11" text-anchor="middle">nicht genug Daten</text>`, state: null };
+    return {
+      svg: `<text x="${w/2}" y="${h/2}" fill="${textColor}" font-size="12" text-anchor="middle">nicht genug Daten</text>`,
+      state: null, shownThresholds: [], hiddenThresholds: [], dataMin: null, dataMax: null
+    };
   }
 
+  // Die Y-Achse folgt dem Verlauf (Messung + Prognose). Eine Grenze wird nur gezeichnet und in
+  // den Wertebereich eingerechnet, wenn sie nah genug am Verlauf liegt — sonst würde eine ferne
+  // Grenze die Kurve auf einen schmalen Streifen der Kachel zusammendrücken. Zwei Regeln:
+  //  - showWithin (cm, Rhein und Glückstadt, THRESH_SHOW_CM): Grenze erscheint, sobald die Kurve
+  //    bis auf diesen Abstand herankommt oder sie schon überschritten hat [Lars, 27.11.2026].
+  //  - scaleWith:false (Havneby-Sturmflutmarken 170/250 cm, weit über dem Gezeitenhub von
+  //    astronomisch etwa −117…+95 cm): Grenze erscheint, wenn sie bis auf THRESH_REACH (Anteil
+  //    der Wertespanne) an die Daten heranreicht — also wenn eine Sturmflut aufläuft.
+  // Grenzen ohne beide Angaben werden wie bisher immer gezeigt. Was wegfällt, meldet buildChart
+  // als hiddenThresholds zurück, damit die Karte den Abstand stattdessen im Text ausweist.
   const vals = allPts.map(p => p.value);
-  if(typeof threshold === "number") vals.push(threshold);
-  if(typeof threshold2 === "number") vals.push(threshold2);
+  const dataMin = Math.min(...vals), dataMax = Math.max(...vals);
+  const reach = Math.max(dataMax - dataMin, MIN_SPAN) * THRESH_REACH;
+  const shownThresh = [], hiddenThresh = [];
+  (thresholds || []).forEach(t => {
+    if(typeof t.value !== "number") return;
+    let visible = true;
+    if(typeof t.showWithin === "number"){
+      visible = limitDistance(t, dataMin, dataMax) <= t.showWithin;
+    }else if(t.scaleWith === false){
+      visible = t.value <= dataMax + reach && t.value >= dataMin - reach;
+    }
+    if(!visible){ hiddenThresh.push(t); return; }
+    shownThresh.push(t);
+    vals.push(t.value);
+  });
   let min = Math.min(...vals), max = Math.max(...vals);
-  if(max - min < GRID_STEP) { const mid = (max+min)/2; min = mid - GRID_STEP; max = mid + GRID_STEP; }
+  if(max - min < MIN_SPAN) { const mid = (max+min)/2; min = mid - MIN_SPAN; max = mid + MIN_SPAN; }
   const vpad = (max - min) * 0.12;
   min -= vpad; max += vpad;
+
+  // Platz für die Grenzbeschriftung: sie steht bei einer unteren Grenze unter der Linie, bei einer
+  // oberen darüber (siehe thresholdLines) und muss vollständig in der Plotfläche liegen. Das Band
+  // ist in Pixeln fest, sein Wert in cm hängt aber vom Wertebereich ab, den das Aufweiten selbst
+  // vergrößert — drei Durchläufe genügen, danach ändert sich nur noch Bruchteile eines Pixels.
+  const bandShare = THRESH_LABEL_BAND / plotH;
+  for(let pass = 0; pass < 3; pass++){
+    shownThresh.forEach(t => {
+      if(t.kind === "lower") min = Math.min(min, t.value - bandShare * (max - min));
+      if(t.kind === "upper") max = Math.max(max, t.value + bandShare * (max - min));
+    });
+  }
 
   const t0 = allPts[0].t, t1 = allPts[allPts.length-1].t;
   const tRange = (t1 - t0) || 1;
@@ -897,74 +1166,71 @@ function buildChart(measured, forecast, unit, threshold, thresholdLabel, thresho
   const xFor = t => padL + ((t - t0) / tRange) * plotW;
   const yFor = v => padT + plotH - ((v - min) / (max - min)) * plotH;
 
-  // horizontal cm grid
-  let hGrid = "";
-  const gridStart = Math.ceil(min / GRID_STEP) * GRID_STEP;
-  for(let v = gridStart; v <= max; v += GRID_STEP){
-    const y = yFor(v);
-    hGrid += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w-padR}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-width="1"></line>`;
-    hGrid += `<text x="${padL-6}" y="${(y+3).toFixed(1)}" fill="${textColor}" font-size="9" text-anchor="end" font-family="Roboto, sans-serif">${v}</text>`;
-  }
+  const hGrid = yAxis(min, max, yFor, padL, padR, w, 0, gridColor, textColor);
+  // Datums-/Zeitraster; auf schmalen Karten reichen drei Ticks, sonst überlappen die Labels
+  const vGrid = xAxis(t0, tRange, xFor, w, padL, padR, padT, plotH, w < 360 ? 3 : 5, gridColor, textColor);
 
-  // vertical date/time grid — 5 evenly spaced ticks across the full range
-  let vGrid = "";
-  const TICKS = 5;
-  for(let i=0;i<TICKS;i++){
-    const t = t0 + (tRange * i)/(TICKS-1);
-    const x = xFor(t);
-    vGrid += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT+plotH}" stroke="${gridColor}" stroke-width="1"></line>`;
-    vGrid += `<text x="${x.toFixed(1)}" y="${(padT+plotH+11).toFixed(1)}" fill="${textColor}" font-size="8.5" text-anchor="middle" font-family="Roboto, sans-serif">${fmtDate(t)}</text>`;
-    vGrid += `<text x="${x.toFixed(1)}" y="${(padT+plotH+21).toFixed(1)}" fill="${textColor}" font-size="8.5" text-anchor="middle" font-family="Roboto, sans-serif">${fmtClock(t)}</text>`;
-  }
-
-  // measured line + area
+  // measured line + area. Fehlt die Messreihe ganz (Ausfall der Messstation), bleibt die
+  // Messebene leer und es wird nur die Prognose gezeichnet — lieber eine Lücke zeigen, als den
+  // ersten Prognosewert als "Messung" auszugeben.
+  const lastM = measPts.length ? measPts[measPts.length-1] : null;
   const measPath = measPts.map((p,i) => (i===0?"M":"L") + xFor(p.t).toFixed(1) + "," + yFor(p.value).toFixed(1)).join(" ");
-  const lastM = measPts[measPts.length-1];
-  const areaPath = measPath + ` L${xFor(lastM.t).toFixed(1)},${padT+plotH} L${padL},${padT+plotH} Z`;
+  const areaPath = lastM ? measPath + ` L${xFor(lastM.t).toFixed(1)},${padT+plotH} L${padL},${padT+plotH} Z` : "";
 
   // forecast line (dashed, continues from last measured point) — only future points are ever passed in
   let fcPath = "";
   if(fcPts.length){
-    const fcLine = [lastM, ...fcPts];
+    const fcLine = lastM ? [lastM, ...fcPts] : fcPts;
     fcPath = fcLine.map((p,i) => (i===0?"M":"L") + xFor(p.t).toFixed(1) + "," + yFor(p.value).toFixed(1)).join(" ");
   }
 
-  const nowX = xFor(lastM.t).toFixed(1);
+  const nowX = lastM ? xFor(lastM.t).toFixed(1) : null;
 
-  // threshold line(s) (Fährgrenze) — drawn on top so they're always visible
-  let threshLine = "";
-  if(typeof threshold === "number"){
-    const ty = yFor(threshold);
-    const labelText = thresholdLabel || `${threshold} ${unit}`;
-    threshLine += `
-      <line x1="${padL}" y1="${ty.toFixed(1)}" x2="${w-padR}" y2="${ty.toFixed(1)}" stroke="${threshColor}" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.9"></line>
-      <text x="${w-padR}" y="${(ty-4).toFixed(1)}" fill="${threshColor}" font-size="9" font-weight="700" text-anchor="end" font-family="Roboto, sans-serif">${labelText}</text>
-    `;
-  }
-  if(typeof threshold2 === "number"){
-    const ty2 = yFor(threshold2);
-    const labelText2 = threshold2Label || `${threshold2} ${unit}`;
-    threshLine += `
-      <line x1="${padL}" y1="${ty2.toFixed(1)}" x2="${w-padR}" y2="${ty2.toFixed(1)}" stroke="${thresh2Color}" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.9"></line>
-      <text x="${w-padR}" y="${(ty2-4).toFixed(1)}" fill="${thresh2Color}" font-size="9" font-weight="700" text-anchor="end" font-family="Roboto, sans-serif">${labelText2}</text>
-    `;
-  }
+  const threshLine = thresholdLines(shownThresh, yFor, w, padL, padR, padT, plotH, unit);
 
+  // Reihenfolge = Ebenen: erst die Bezugslinien (Raster, Fährgrenzen), darüber die Daten
+  // (Messreihe, Prognose, aktueller Punkt). Die Fährgrenze liegt also bewusst **hinter** der
+  // Kurve — sie ist Orientierung, nicht Messwert, und darf den Verlauf nicht zerschneiden.
   const svg = `
     ${hGrid}
     ${vGrid}
-    <path d="${areaPath}" fill="${areaColor}" stroke="none"></path>
-    <path d="${measPath}" fill="none" stroke="${measuredColor}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>
-    ${fcPath ? `<path d="${fcPath}" fill="none" stroke="${forecastColor}" stroke-width="2" stroke-dasharray="5,4" stroke-linejoin="round" stroke-linecap="round"></path>` : ""}
-    <line x1="${nowX}" y1="${padT}" x2="${nowX}" y2="${padT+plotH}" stroke="${nowLineColor}" stroke-width="1" stroke-dasharray="2,3" opacity="0.4"></line>
-    <circle cx="${nowX}" cy="${yFor(lastM.value).toFixed(1)}" r="3" fill="${nowDotColor}"></circle>
     ${threshLine}
+    ${lastM ? `<path d="${areaPath}" fill="${areaColor}" stroke="none"></path>` : ""}
+    ${lastM ? `<path d="${measPath}" fill="none" stroke="${measuredColor}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>` : ""}
+    ${fcPath ? `<path d="${fcPath}" fill="none" stroke="${forecastColor}" stroke-width="2" stroke-dasharray="5,4" stroke-linejoin="round" stroke-linecap="round"></path>` : ""}
+    ${lastM ? `<line x1="${nowX}" y1="${padT}" x2="${nowX}" y2="${padT+plotH}" stroke="${nowLineColor}" stroke-width="1" stroke-dasharray="2,3" opacity="0.4"></line>` : ""}
+    ${lastM ? `<circle cx="${nowX}" cy="${yFor(lastM.value).toFixed(1)}" r="3" fill="${nowDotColor}"></circle>` : ""}
   `;
 
   return {
     svg,
-    state: { points: allPts, t0, tRange, min, max, padL, padR, padT, padB, plotW, plotH, w, h }
+    state: { points: allPts, t0, tRange, min, max, padL, padR, padT, padB, plotW, plotH, w, h },
+    shownThresholds: shownThresh,
+    hiddenThresholds: hiddenThresh,
+    dataMin, dataMax
   };
+}
+
+// Tooltip neben dem Cursor platzieren, aber nie über den Rand der Karte hinaus.
+// Reicht der Platz rechts nicht, klappt der Tooltip nach links; anschließend wird die
+// Position hart in die Karte geklemmt — sonst rutscht er auf schmalen Displays links raus.
+function placeTooltip(tooltip, wrap, clientX, clientY){
+  const wrapRect = wrap.getBoundingClientRect();
+  const tw = tooltip.offsetWidth || 120;
+  const th = tooltip.offsetHeight || 40;
+  const GAP = 14, EDGE = 4;
+
+  let left = clientX - wrapRect.left + GAP;
+  if(left + tw > wrapRect.width - EDGE) left = clientX - wrapRect.left - tw - GAP;
+  const maxLeft = Math.max(EDGE, wrapRect.width - tw - EDGE);
+  left = Math.max(EDGE, Math.min(left, maxLeft));
+
+  let top = clientY - wrapRect.top - 12;
+  top = Math.max(0, Math.min(top, Math.max(0, wrapRect.height - th)));
+
+  tooltip.style.left = left + "px";
+  tooltip.style.top = top + "px";
+  tooltip.style.opacity = "1";
 }
 
 function attachHover(id, state, unit){
@@ -1020,15 +1286,7 @@ function attachHover(id, state, unit){
 
     tooltip.innerHTML = `<b>${p.value.toLocaleString("de-DE")} ${unit}</b><br>${p.type === "forecast" ? "Prognose · " : ""}${fmtDate(p.t)} · ${fmtClock(p.t)} Uhr`;
 
-    const wrapRect = wrap.getBoundingClientRect();
-    let left = clientX - wrapRect.left + 14;
-    let top = clientY - wrapRect.top - 12;
-    const tw = tooltip.offsetWidth || 120;
-    if(left > wrapRect.width - tw - 4) left = clientX - wrapRect.left - tw - 14;
-    top = Math.max(0, Math.min(top, wrapRect.height - 40));
-    tooltip.style.left = left + "px";
-    tooltip.style.top = top + "px";
-    tooltip.style.opacity = "1";
+    placeTooltip(tooltip, wrap, clientX, clientY);
   }
 
   function hide(){
@@ -1043,67 +1301,43 @@ function attachHover(id, state, unit){
   svg.ontouchend = hide;
 }
 
-function buildGauge(current, min, max, mw){
-  const w = 52, h = 220, padTop = 8, padBot = 8;
-  const usableH = h - padTop - padBot;
-  const lo = Math.min(min, current) - (max-min)*0.15 - 1;
-  const hi = Math.max(max, current) + (max-min)*0.15 + 1;
-  const range = (hi - lo) || 1;
-  const yFor = v => padTop + usableH - ((v - lo) / range) * usableH;
-
-  const bandA = cssVar('--gauge-band-a');
-  const bandB = cssVar('--gauge-band-b');
-  const frame = cssVar('--gauge-frame');
-  const mwColor = cssVar('--gauge-mw');
-  const curColor = cssVar('--gauge-current');
-
-  let bands = "";
-  const bandH = usableH / 11;
-  for(let i=0;i<11;i++){
-    const y = padTop + i*bandH;
-    const col = i % 2 === 0 ? bandA : bandB;
-    bands += `<rect x="14" y="${y.toFixed(1)}" width="16" height="${bandH.toFixed(1)}" fill="${col}" opacity="0.9"></rect>`;
-  }
-
-  let mwLine = "";
-  if(mw !== null && mw !== undefined && mw > lo && mw < hi){
-    const y = yFor(mw);
-    mwLine = `<line x1="6" y1="${y.toFixed(1)}" x2="46" y2="${y.toFixed(1)}" stroke="${mwColor}" stroke-width="1" stroke-dasharray="2,2"></line>`;
-  }
-
-  const curY = yFor(current);
-  const marker = `
-    <polygon points="${(30).toFixed(1)},${curY.toFixed(1)} ${44},${(curY-5).toFixed(1)} ${44},${(curY+5).toFixed(1)}" fill="${curColor}"></polygon>
-    <line x1="6" y1="${curY.toFixed(1)}" x2="30" y2="${curY.toFixed(1)}" stroke="${curColor}" stroke-width="2"></line>
-  `;
-
-  return `
-    <rect x="14" y="${padTop}" width="16" height="${usableH.toFixed(1)}" fill="${bandA}" rx="2"></rect>
-    ${bands}
-    <rect x="14" y="${padTop}" width="16" height="${usableH.toFixed(1)}" fill="none" stroke="${frame}" stroke-width="1"></rect>
-    ${mwLine}
-    ${marker}
-  `;
-}
-
-// re-render chart + gauge for one station from cached data (used after theme switch)
+// Diagramm einer Station aus den zwischengespeicherten Daten neu zeichnen —
+// nach einem Themenwechsel und bei jeder Größenänderung der Karte
 function renderStationVisuals(id){
   const cache = stationCache[id];
   if(!cache) return;
   const s = STATIONS.find(x => x.id === id);
 
   const chartSvg = document.getElementById("chart-" + id);
-  const built = buildChart(cache.points, cache.forecast, cache.unit, s.threshold, s.thresholdLabel);
+  const box = measureChart(chartSvg, CHART_MIN_W, CHART_MIN_H);
+  const limits = (s.limits || []).map(l => ({ ...l, color: l.color || '--chart-threshold', showWithin: THRESH_SHOW_CM }));
+  const built = buildChart(cache.points, cache.forecast, cache.unit, box, limits);
+  chartSvg.setAttribute("viewBox", `0 0 ${box.w} ${box.h}`);
   chartSvg.innerHTML = built.svg;
   chartStates[id] = built.state;
   attachHover(id, built.state, cache.unit);
-
-  const gaugeSvg = document.getElementById("gauge-" + id);
-  gaugeSvg.innerHTML = buildGauge(cache.cur, cache.gMin, cache.gMax, cache.mw);
+  renderThreshLegend(id, built.shownThresholds, () => "fährgrenze");
+  renderStationLimitNote(s, built, cache.unit);
 }
 
+// Fährgrenzenzeile unter dem Diagramm. Sie steht immer da — auch wenn die Linie im Diagramm
+// ausgeblendet ist, weil der Verlauf weit entfernt liegt; dann mit dem Abstand dazu.
+function renderStationLimitNote(s, built, unit){
+  const el = document.getElementById("limit-meta-" + s.id);
+  if(!el) return;
+  el.innerHTML = (s.limits || []).map(l => {
+    const hidden = (built.hiddenThresholds || []).some(h => h.value === l.value && h.kind === l.kind);
+    const dist = hidden && built.dataMin !== null
+      ? ` · noch ${Math.round(limitDistance(l, built.dataMin, built.dataMax))} ${unit}` : "";
+    const rule = (l.label.split("·")[1] || "Fähre stellt ein").trim();
+    return `<span class="thresh-line">Fährgrenze: ${l.value} ${unit} — ${rule}${dist}</span>`;
+  }).join("<br>");
+}
+
+// includeCharacteristicValues liefert u. a. den GlW (gleichwertiger Wasserstand) in der
+// W-Zeitreihe — Bezug für die Trendbewertung am Rhein (siehe rhineTrendClass).
 async function fetchStation(id){
-  const url = `${API}/stations/${encodeURIComponent(id)}.json?includeTimeseries=true&includeCurrentMeasurement=true&includeCharacteristicValues=true&includeForecastTimeseries=true`;
+  const url = `${API}/stations/${encodeURIComponent(id)}.json?includeTimeseries=true&includeCurrentMeasurement=true&includeForecastTimeseries=true&includeCharacteristicValues=true`;
   const res = await fetch(url);
   if(!res.ok) throw new Error("Station " + id + ": HTTP " + res.status);
   return res.json();
@@ -1136,30 +1370,70 @@ async function fetchForecast(id, hasWV){
 // --- BSH Wasserstandsvorhersage (Gezeiten Hoch-/Niedrigwasser + Kurvenvorhersage) für Glückstadt ---
 const BSH_API = "https://gdi.bsh.de/ldproxy/rest/services/WaterLevelForecast/collections/waterlevelforecastdata/items";
 const BSH_STATIONS = { "GLÜCKSTADT": "glueckstadt" };
+// Das BSH liefert die Kurve rund sechs Tage weit — ungekürzt gezeichnet quetscht das den
+// gemessenen Verlauf ins linke Viertel. Gekürzt auf 96 h ergibt sich zusammen mit den
+// gemessenen 48 h (start=P2D) dieselbe Aufteilung wie in den Rhein-Diagrammen:
+// ein Drittel Messdaten, zwei Drittel Prognose.
+// Die HW/NW-Liste darunter bleibt bewusst ungekürzt, sie ist der längere Ausblick.
+const BSH_FORECAST_HOURS = 96;
+
+// Das BSH liefert Zahlen uneinheitlich mal als Zahl (704), mal als String ("501") —
+// beides in eine Zahl wandeln, sonst fallen die Werte durch die Typprüfung.
+function bshNum(v){
+  if(typeof v === "number") return Number.isFinite(v) ? v : null;
+  if(typeof v === "string" && v.trim() !== ""){
+    const n = Number(v.trim().replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+// Zeitstempel kommen als "2026-08-17 15:10:00+02:00" — das Leerzeichen durch "T" ersetzen,
+// damit jeder Browser den Wert sicher als Datum parst.
+function bshTime(ts){
+  return typeof ts === "string" ? ts.replace(" ", "T") : ts;
+}
 
 async function fetchBshWaterLevel(bshId){
-  const res = await fetch(`${BSH_API}/${encodeURIComponent(bshId)}?f=json`);
+  // lang muss mitgeschickt werden: ohne den Parameter antwortet das BSH mit 301 auf
+  // "?lang=en&f=json", und diese Redirect-Antwort trägt keine CORS-Header — der Browser
+  // bricht die Anfrage dann mit "TypeError: Failed to fetch" ab. Nicht entfernen.
+  const res = await fetch(`${BSH_API}/${encodeURIComponent(bshId)}?lang=de&f=json`);
   if(!res.ok) throw new Error("BSH-Vorhersage " + bshId + ": HTTP " + res.status);
   const data = await res.json();
   const props = data.properties || {};
   const now = Date.now();
 
-  // Kurvenvorhersage: bevorzugt automated_curve_forecast, sonst tidal_prediction — nur zukünftige Punkte
+  // Kurvenvorhersage: bevorzugt automated_curve_forecast, sonst tidal_prediction —
+  // nur zukünftige Punkte innerhalb des 48h-Horizonts
+  const horizon = now + BSH_FORECAST_HOURS * 3600 * 1000;
   const curve = (props.curve || [])
-    .map(p => ({
-      timestamp: p.timestamp,
-      value: (typeof p.automated_curve_forecast === "number") ? p.automated_curve_forecast : p.tidal_prediction
-    }))
-    .filter(p => typeof p.value === "number" && new Date(p.timestamp).getTime() >= now);
+    .map(p => {
+      const fc = bshNum(p.automated_curve_forecast);
+      return {
+        timestamp: bshTime(p.timestamp),
+        value: fc !== null ? fc : bshNum(p.tidal_prediction)
+      };
+    })
+    .filter(p => {
+      if(p.value === null) return false;
+      const t = new Date(p.timestamp).getTime();
+      return t >= now && t <= horizon;
+    });
 
-  // Hoch-/Niedrigwasser-Ereignisse: bevorzugt offizieller forecast_value, sonst tidal_prediction_value
+  // Hoch-/Niedrigwasser-Ereignisse: bevorzugt offizieller forecast_value (Vorhersage inkl.
+  // Wettereinfluss), sonst tidal_prediction_value (rein astronomisch) — astro merkt sich, welcher
+  // der beiden es war, damit der Gezeiten-Ausblick eine astronomische Angabe kennzeichnen kann.
   const events = (props.high_water_low_water || [])
-    .map(e => ({
-      timestamp: e.event_timestamp,
-      event: e.event,
-      value: (typeof e.forecast_value === "number") ? e.forecast_value : e.tidal_prediction_value
-    }))
-    .filter(e => typeof e.value === "number" && e.timestamp)
+    .map(e => {
+      const fc = bshNum(e.forecast_value);
+      return {
+        timestamp: bshTime(e.event_timestamp),
+        event: e.event,
+        value: fc !== null ? fc : bshNum(e.tidal_prediction_value),
+        astro: fc === null
+      };
+    })
+    .filter(e => e.value !== null && e.timestamp)
     .sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
 
   return { curve, events };
@@ -1185,12 +1459,55 @@ function renderTideEvents(listId, events){
   }).join("");
 }
 
+// --- Gezeiten-Ausblick (Glückstadt, Havneby) — ersetzt bei Gezeitenpegeln den 6-h-Trend ---
+// Nächster Scheitel: das erste HW/NW ab jetzt. Ist es ein HW, steigt das Wasser gerade, ist es
+// ein NW, fällt es. Die Listen beider Quellen sind aufsteigend sortiert.
+function nextTideEvent(events){
+  const now = Date.now();
+  return (events || []).find(e => new Date(e.timestamp).getTime() >= now) || null;
+}
+
+// Trendkärtchen eines Gezeitenpegels: "▲ HW 14:35 · 652 cm", eingefärbt nach dem kleinsten
+// Polster zu allen Grenzen der Station (marginClass). est überschreibt bei Bedarf den Wert
+// (Havneby: astronomisch + Windstau) und ergänzt Kennzeichnung (note) und Erläuterung (detail).
+function renderTideOutlook(trendEl, ev, limits, est){
+  if(!trendEl) return;
+  if(!ev){
+    trendEl.className = "trend flat";
+    trendEl.textContent = "keine Scheitelvorhersage";
+    trendEl.removeAttribute("title");
+    return;
+  }
+  const isHW = ev.event === "HW";
+  const value = est && typeof est.value === "number" ? est.value : ev.value;
+  const m = limitMargin(value, limits);
+  trendEl.className = "trend " + (m ? marginClass(m.margin) : "flat");
+  trendEl.textContent = `${isHW ? "▲ HW" : "▼ NW"} ${fmtClock(new Date(ev.timestamp).getTime())} · ` +
+    `${est && est.approx ? "ca. " : ""}${Math.round(value)} cm${est && est.note ? " " + est.note : ""}`;
+
+  const parts = [];
+  if(m){
+    const l = m.limit;
+    const side = (m.margin >= 0) === (l.kind === "upper") ? "unter" : "über";
+    parts.push(`${Math.abs(Math.round(m.margin))} cm ${side} der Grenze ${l.name} (${l.value} cm)`);
+  }
+  if(est && est.detail) parts.push(est.detail);
+  if(parts.length) trendEl.title = parts.join(" · "); else trendEl.removeAttribute("title");
+}
+
 async function loadGlueckstadtTide(){
   const bshId = BSH_STATIONS["GLÜCKSTADT"];
   const listId = "tide-list-glueckstadt";
+  const station = STATIONS.find(x => x.id === "GLÜCKSTADT");
+  const trendEl = document.getElementById("trend-GLÜCKSTADT");
   try{
     const { curve, events } = await fetchBshWaterLevel(bshId);
     renderTideEvents(listId, events);
+
+    const ev = nextTideEvent(events);
+    renderTideOutlook(trendEl, ev, station.limits, ev && ev.astro
+      ? { note: "(astr.)", detail: "BSH: nur astronomische Vorausberechnung, ohne Wettereinfluss" }
+      : { detail: "BSH-Wasserstandsvorhersage" });
 
     // Kurvenvorhersage als Prognoselinie im Glückstadt-Chart verwenden (PEGELONLINE liefert
     // für diesen tidebeeinflussten Elbe-Pegel keine eigene WV-Prognosezeitreihe)
@@ -1201,51 +1518,115 @@ async function loadGlueckstadtTide(){
       const fcMetaEl = document.getElementById("forecast-meta-GLÜCKSTADT");
       if(fcMetaEl){
         const last = curve[curve.length-1];
-        fcMetaEl.innerHTML = `<span class="fc-line">BSH-Kurvenvorhersage bis ${fmtTime(last.timestamp)} Uhr: ${Math.round(last.value)} cm</span>` +
-          `<br><span class="thresh-line">334 cm — NW -0,4m Elbfähre kritisch</span>`;
+        // die Fährgrenzenzeile darunter schreibt renderStationLimitNote()
+        fcMetaEl.innerHTML = `<span class="fc-line">BSH-Kurvenvorhersage bis ${fmtTime(last.timestamp)} Uhr: ${Math.round(last.value)} cm</span>`;
       }
     }
   }catch(err){
     console.error(err);
     const el = document.getElementById(listId);
     if(el) el.innerHTML = `<span class="tide-empty">BSH-Wasserstandsvorhersage konnte nicht geladen werden.</span>`;
+    if(trendEl){
+      trendEl.className = "trend flat";
+      trendEl.textContent = "keine Vorhersage";
+      trendEl.title = "BSH-Wasserstandsvorhersage nicht erreichbar";
+    }
   }
 }
 
 // --- Havneby (DK) — DMI Oceanographic Observation & Tidewater API ---
 const DMI_API = "https://opendataapi.dmi.dk/v2/oceanObs";
-const HAVNEBY_STATION_ID = "26136";
-const HAVNEBY_SYLTEXPRESS_LIMIT = 250; // cm — SyltExpress stellt bei HW ein
-const HAVNEBY_ROMOEXPRESS_LIMIT = 170; // cm — RømøExpress stellt bei HW ein
+
+// DMI führt Messung und Vorhersage unter getrennten Kennungen, und die Kennungen stammen aus
+// verschiedenen Collections. 26136 steht nur in "tidewaterstation" (Gezeitenvorhersage Havneby);
+// in "station" gibt es diese Nummer überhaupt nicht. Die Messreihe für Havneby liegt unter
+// 9006802 ("Havneby Havn II", 8.5654/55.0871). Bis Version 5.1 stand 26136 in beiden Abfragen —
+// die Messabfrage lieferte deshalb immer eine leere Liste. Beim Ändern beide Collections prüfen:
+//   .../collections/station/items?limit=10000            → Messstationen
+//   .../collections/tidewaterstation/items?stationId=…    → Vorhersagestationen
+const HAVNEBY_TIDE_STATION_ID = "26136";   // Gezeitenvorhersage (Kurve + Scheitelwerte)
+const HAVNEBY_OBS_STATION_ID  = "9006802"; // Messreihe Havneby Havn II
+// Der Wasserstand dieser Station liegt unter "sea_reg" (cm gegen DVR90, 10-Minuten-Takt).
+// "sealev_dvr"/"sealev_ln" bleiben als Rückfallebene stehen, falls DMI die Parameter umbenennt —
+// an dieser Station existieren sie nicht.
+const HAVNEBY_OBS_PARAMS = ["sea_reg", "sealev_dvr", "sealev_ln"];
+// 48 h gemessen zu 96 h Vorhersage — dieselbe Aufteilung wie in Glückstadt (PEGELONLINE
+// start=P2D plus BSH_FORECAST_HOURS) und in den Rhein-Diagrammen: ein Drittel Messdaten,
+// zwei Drittel Prognose. Wer einen der beiden Werte ändert, verschiebt dieses Verhältnis.
+const HAVNEBY_MEASURED_HOURS = 48;
+const HAVNEBY_FORECAST_HOURS = 96;
+
+// Die DMI-API liefert absteigend (neueste zuerst) und schneidet beim Erreichen von `limit`
+// die ÄLTESTEN Werte ab — bei der Vorhersage also ausgerechnet die nächsten Stunden. Mit
+// limit=500 fing die 96-h-Kurve erst 13 h in der Zukunft an. Das Limit muss deshalb immer
+// über der erwarteten Punktzahl liegen; 12 je Stunde lässt bei 10-Minuten-Takt Faktor 2 Luft.
+function dmiLimit(hours){ return hours * 12; }
+// Sturmflutmarken (cm über DVR90): Fähre stellt bei HW ein. Eine Liste für Diagramm, HW/NW-Liste
+// und Gezeiten-Ausblick. scaleWith:false — anders als die Fährgrenzen am Rhein liegen sie weit über
+// dem gewöhnlichen Gezeitenhub und dürfen die Y-Skala nicht dauerhaft aufziehen (siehe buildChart).
+const HAVNEBY_LIMITS = [
+  { value: 250, kind: "upper", name: "SyltExpress", label: "250 cm · SyltExpress stellt bei HW ein",
+    shortLabel: "250 cm · SyltExpress", color: '--chart-threshold',  scaleWith: false },
+  { value: 170, kind: "upper", name: "RømøExpress", label: "170 cm · RømøExpress stellt bei HW ein",
+    shortLabel: "170 cm · RømøExpress", color: '--chart-threshold2', scaleWith: false }
+];
+// Die Gezeitenkurve wird ab so vielen Stunden vor jetzt geholt, damit der astronomische Wert zum
+// Zeitpunkt der letzten Messung vorliegt — daraus ergibt sich der Windstau (Messung − Astro).
+// Die DMI-Messung kommt mit Verzug; liegt sie weiter zurück, entfällt die Windstau-Schätzung.
+const HAVNEBY_SURGE_LOOKBACK_HOURS = 3;
+
+function dmiPoints(features, timeKey){
+  return (features || [])
+    .map(f => ({ timestamp: f.properties[timeKey], value: f.properties.value }))
+    .filter(p => p.timestamp && Number.isFinite(p.value))
+    // Die DMI-API liefert absteigend (neueste zuerst) und kennt keinen Sortierparameter,
+    // deshalb wird hier aufsteigend sortiert — die Diagramme brauchen es so.
+    .sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
+}
 
 async function fetchDmiObservations(stationId){
-  const from = new Date(Date.now() - 48*3600*1000).toISOString();
-  for(const parameterId of ["sealev_dvr", "sealev_ln"]){
+  const from = new Date(Date.now() - HAVNEBY_MEASURED_HOURS*3600*1000).toISOString();
+  for(const parameterId of HAVNEBY_OBS_PARAMS){
     try{
-      const url = `${DMI_API}/collections/observation/items?stationId=${stationId}&parameterId=${parameterId}&datetime=${from}/..&limit=500&sortorder=observed,ASC`;
+      // Kein sortorder-Parameter: die DMI-API beantwortet ihn inzwischen mit
+      // HTTP 400 "Unknown sortorder" — und zwar in jeder Schreibweise. Bis Version 5.1 stand
+      // "sortorder=observed,ASC" in der URL; zusammen mit dem stillen `continue` unten hat das
+      // jeden Fehlschlag verschluckt.
+      const url = `${DMI_API}/collections/observation/items?stationId=${stationId}&parameterId=${parameterId}&datetime=${from}/..&limit=${dmiLimit(HAVNEBY_MEASURED_HOURS)}`;
       const res = await fetch(url);
-      if(!res.ok) continue;
+      if(!res.ok){ console.warn(`DMI Messwerte ${stationId}/${parameterId}: HTTP ${res.status}`); continue; }
       const data = await res.json();
-      const pts = (data.features || [])
-        .map(f => ({ timestamp: f.properties.observed, value: f.properties.value }))
-        .filter(p => typeof p.value === "number");
+      const pts = dmiPoints(data.features, "observed");
       if(pts.length) return pts;
-    }catch(e){ /* try next parameterId */ }
+      console.warn(`DMI Messwerte ${stationId}/${parameterId}: keine Werte im Zeitraum`);
+    }catch(e){ console.warn(`DMI Messwerte ${stationId}/${parameterId}:`, e); }
   }
   return [];
 }
 
+// Liefert die Kurve ab HAVNEBY_SURGE_LOOKBACK_HOURS vor jetzt; fürs Diagramm filtert loadHavneby()
+// auf die Zukunft, die zurückliegenden Punkte dienen nur der Windstau-Schätzung.
 async function fetchDmiTidewaterCurve(stationId){
-  const now = new Date().toISOString();
-  const to = new Date(Date.now() + 48*3600*1000).toISOString();
-  const url = `${DMI_API}/collections/tidewater/items?stationId=${stationId}&predictionType=10minutes&datetime=${now}/${to}&limit=500`;
+  const from = new Date(Date.now() - HAVNEBY_SURGE_LOOKBACK_HOURS*3600*1000).toISOString();
+  const to = new Date(Date.now() + HAVNEBY_FORECAST_HOURS*3600*1000).toISOString();
+  const url = `${DMI_API}/collections/tidewater/items?stationId=${stationId}&predictionType=10minutes&datetime=${from}/${to}&limit=${dmiLimit(HAVNEBY_FORECAST_HOURS + HAVNEBY_SURGE_LOOKBACK_HOURS)}`;
   const res = await fetch(url);
   if(!res.ok) throw new Error("DMI Gezeitenkurve: HTTP " + res.status);
   const data = await res.json();
-  return (data.features || [])
-    .map(f => ({ timestamp: f.properties.predictionTime, value: f.properties.value }))
-    .filter(p => typeof p.value === "number")
-    .sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
+  return dmiPoints(data.features, "predictionTime");
+}
+
+// Astronomischer Wert zum Zeitpunkt t (ms), linear zwischen den beiden umgebenden Kurvenpunkten;
+// null, wenn t außerhalb der Kurve liegt.
+function astroAt(curve, t){
+  for(let i = 1; i < (curve || []).length; i++){
+    const ta = new Date(curve[i-1].timestamp).getTime(), tb = new Date(curve[i].timestamp).getTime();
+    if(t >= ta && t <= tb){
+      const a = curve[i-1].value, b = curve[i].value;
+      return tb === ta ? a : a + (b - a) * (t - ta) / (tb - ta);
+    }
+  }
+  return null;
 }
 
 async function fetchDmiTideEvents(stationId){
@@ -1262,7 +1643,7 @@ async function fetchDmiTideEvents(stationId){
       event: f.properties.predictionType === "maximum" ? "HW" : "NW",
       value: f.properties.value
     }))
-    .filter(e => typeof e.value === "number" && new Date(e.timestamp).getTime() >= now)
+    .filter(e => Number.isFinite(e.value) && new Date(e.timestamp).getTime() >= now)
     .sort((a,b) => new Date(a.timestamp) - new Date(b.timestamp));
 }
 
@@ -1276,9 +1657,9 @@ function renderHavnebyTideEvents(events){
   el.innerHTML = events.slice(0, 6).map(e => {
     const isHW = e.event === "HW";
     const t = new Date(e.timestamp).getTime();
-    let warn = "";
-    if(isHW && e.value >= HAVNEBY_SYLTEXPRESS_LIMIT) warn = ` <span style="color:var(--chart-threshold); font-weight:700;">· SyltExpress betroffen</span>`;
-    else if(isHW && e.value >= HAVNEBY_ROMOEXPRESS_LIMIT) warn = ` <span style="color:var(--chart-threshold2); font-weight:700;">· RømøExpress betroffen</span>`;
+    // höchste erreichte Grenze nennen (SyltExpress 250 vor RømøExpress 170)
+    const hit = isHW ? HAVNEBY_LIMITS.filter(l => e.value >= l.value).sort((a,b) => b.value - a.value)[0] : null;
+    const warn = hit ? ` <span style="color:var(${hit.color}); font-weight:700;">· ${hit.name} betroffen</span>` : "";
     return `
       <div class="tide-row">
         <span class="tide-badge ${isHW ? "hw" : "nw"}">${isHW ? "HW" : "NW"}</span>
@@ -1291,53 +1672,106 @@ function renderHavnebyTideEvents(events){
 
 function renderHavnebyVisuals(){
   if(!havnebyCache) return;
-  const built = buildChart(
-    havnebyCache.measured, havnebyCache.forecast, "cm",
-    HAVNEBY_SYLTEXPRESS_LIMIT, "250 cm · SyltExpress stellt bei HW ein",
-    HAVNEBY_ROMOEXPRESS_LIMIT, "170 cm · RømøExpress stellt bei HW ein"
-  );
-  document.getElementById("chart-HAVNEBY").innerHTML = built.svg;
+  const chartSvg = document.getElementById("chart-HAVNEBY");
+  const box = measureChart(chartSvg, CHART_MIN_W, CHART_MIN_H);
+  const built = buildChart(havnebyCache.measured, havnebyCache.forecast, "cm", box, HAVNEBY_LIMITS);
+  chartSvg.setAttribute("viewBox", `0 0 ${box.w} ${box.h}`);
+  chartSvg.innerHTML = built.svg;
   chartStates["HAVNEBY"] = built.state;
   attachHover("HAVNEBY", built.state, "cm");
+  renderThreshLegend("HAVNEBY", built.shownThresholds, t => t.name);
+  renderHavnebyThreshNote(built);
+}
+
+// Abstandshinweis für die nächstliegende ausgeblendete Grenze (die Legende nennt nur die
+// gezeichneten, siehe renderThreshLegend).
+function renderHavnebyThreshNote(built){
+  const el = document.getElementById("forecast-meta-HAVNEBY");
+  if(!el) return;
+  const base = "Vorhersage: astronomische Gezeitenkurve (DMI)";
+  const hidden = built.dataMax === null ? [] :
+    (built.hiddenThresholds || []).filter(t => limitDistance(t, built.dataMin, built.dataMax) > 0);
+  if(!hidden.length){ el.textContent = base; return; }
+  const next = hidden.reduce((a,b) => a.value <= b.value ? a : b);
+  // Bewusst nicht in der Warnfarbe .thresh-line wie am Rhein: dort benennt die Zeile die
+  // geltende Fährgrenze, hier sagt sie nur, wie weit es bis dahin noch ist.
+  el.innerHTML = `${base}<br><span style="color:var(${next.color});">${next.name}-Grenze ${next.value} cm: noch ${Math.round(limitDistance(next, built.dataMin, built.dataMax))} cm</span>`;
 }
 
 async function loadHavneby(){
   const errBox = document.getElementById("err-HAVNEBY");
   errBox.style.display = "none";
   try{
-    const [measured, forecast, events] = await Promise.all([
-      fetchDmiObservations(HAVNEBY_STATION_ID),
-      fetchDmiTidewaterCurve(HAVNEBY_STATION_ID),
-      fetchDmiTideEvents(HAVNEBY_STATION_ID)
+    const [measured, astroCurve, events] = await Promise.all([
+      fetchDmiObservations(HAVNEBY_OBS_STATION_ID),
+      fetchDmiTidewaterCurve(HAVNEBY_TIDE_STATION_ID),
+      fetchDmiTideEvents(HAVNEBY_TIDE_STATION_ID)
     ]);
+    // fürs Diagramm nur der Blick nach vorn — wie bisher ab jetzt
+    const now = Date.now();
+    const forecast = astroCurve.filter(p => new Date(p.timestamp).getTime() >= now);
 
     if(!measured.length && !forecast.length) throw new Error("Havneby: keine Daten verfügbar");
 
-    const lastM = measured.length ? measured[measured.length-1] : forecast[0];
-    document.getElementById("value-HAVNEBY").classList.remove("skeleton");
-    document.getElementById("value-HAVNEBY").innerHTML = `${Math.round(lastM.value)} <span class="unit">cm</span>`;
-
+    const valueEl = document.getElementById("value-HAVNEBY");
     const trendEl = document.getElementById("trend-HAVNEBY");
-    if(measured.length >= 2){
-      const diff = measured[measured.length-1].value - measured[measured.length-2].value;
-      trendEl.className = "trend " + (diff > 0.5 ? "up" : diff < -0.5 ? "down" : "flat");
-      trendEl.textContent = (diff > 0.5 ? "▲ steigend" : diff < -0.5 ? "▼ fallend" : "● stabil");
+    const metaEl  = document.getElementById("meta-HAVNEBY");
+    valueEl.classList.remove("skeleton");
+
+    // Windstau = letzte Messung − astronomischer Wert zum selben Zeitpunkt. DMI sagt nur die
+    // astronomische Gezeit voraus; der Scheitel wird deshalb mit dem aktuellen Windstau geschätzt
+    // [Lars, 27.11.2026] — sonst bliebe die Ampel gegen 170/250 cm praktisch immer grün.
+    let surge = null;
+    if(measured.length){
+      const lastM = measured[measured.length-1];
+      const astroNow = astroAt(astroCurve, new Date(lastM.timestamp).getTime());
+      if(astroNow !== null) surge = lastM.value - astroNow;
+      else console.warn(`DMI Havneby: kein astronomischer Wert zur Messzeit ${lastM.timestamp} — Scheitel ohne Windstau`);
+      valueEl.innerHTML = `${Math.round(lastM.value)} <span class="unit">cm</span>`;
+      metaEl.innerHTML = `Letzte Messung: <b>${fmtTime(lastM.timestamp)}</b> Uhr` +
+        (surge !== null ? ` · Windstau ${surge >= 0 ? "+" : "−"}${Math.abs(Math.round(surge))} cm` : "");
     }else{
-      trendEl.className = "trend flat";
-      trendEl.textContent = "Gezeiten";
+      // Ohne Messreihe wird bewusst kein Zahlenwert gezeigt: der erste Prognosewert sähe aus wie
+      // eine Messung und hat den Ausfall der Messabfrage bis Version 5.1 verdeckt. Die
+      // Gezeitenvorhersage bleibt sichtbar, aber sie wird als solche gekennzeichnet.
+      valueEl.innerHTML = `— <span class="unit">cm</span>`;
+      metaEl.innerHTML = `Letzte Messung: <b>—</b>`;
+      errBox.style.display = "block";
+      errBox.innerHTML = `Keine Messwerte von der DMI-Station ${HAVNEBY_OBS_STATION_ID} (Havneby Havn II) — dargestellt ist nur die astronomische Gezeitenvorhersage.`;
     }
 
-    document.getElementById("meta-HAVNEBY").innerHTML = `Letzte Messung: <b>${fmtTime(lastM.timestamp)}</b> Uhr`;
+    // Gezeiten-Ausblick: nächster Scheitel mit Windstau; ohne Messung rein astronomisch und so benannt
+    const ev = nextTideEvent(events);
+    let est = null;
+    if(ev && surge !== null){
+      est = { value: ev.value + surge, approx: true,
+              detail: `astronomisch ${Math.round(ev.value)} cm ${surge >= 0 ? "+" : "−"} Windstau ${Math.abs(Math.round(surge))} cm` };
+    }else if(ev){
+      est = { note: "(astronomisch)", detail: "ohne Windstau — keine aktuelle Messung" };
+    }
+    renderTideOutlook(trendEl, ev, HAVNEBY_LIMITS, est);
 
-    havnebyCache = { measured: measured.length ? measured : [lastM], forecast };
+    havnebyCache = { measured, forecast };
     renderHavnebyVisuals();
     renderHavnebyTideEvents(events);
   }catch(err){
     console.error(err);
     errBox.style.display = "block";
-    errBox.innerHTML = `Daten für Havneby konnten nicht geladen werden (DMI Open Data, Station ${HAVNEBY_STATION_ID}).`;
+    errBox.innerHTML = `Daten für Havneby konnten nicht geladen werden (DMI Open Data, Messung ${HAVNEBY_OBS_STATION_ID} / Gezeiten ${HAVNEBY_TIDE_STATION_ID}).`;
     renderHavnebyTideEvents([]);
+    renderTideOutlook(document.getElementById("trend-HAVNEBY"), null, HAVNEBY_LIMITS, null);
   }
+}
+
+// Farbe des 6-h-Trends am Rhein, bewertet gegen den GlW [Lars, 27.11.2026]:
+// unter GlW ist fallend rot und steigend grün, bei GlW oder darüber ist steigend rot und fallend grün.
+// Ohne GlW bleibt der Trend grau — bewusst kein Rückfall auf eine feste Richtungsfarbe.
+function rhineTrendClass(diff, cur, glw){
+  if(Math.abs(diff) < 0.5) return "flat";
+  if(typeof glw !== "number" || typeof cur !== "number") return "flat";
+  const rising = diff > 0;
+  if(cur < glw) return rising ? "good" : "bad";
+  return rising ? "bad" : "good";
 }
 
 async function loadStation(s){
@@ -1367,29 +1801,40 @@ async function loadStation(s){
 
     const points = (series || []).map(p => ({ timestamp: p.timestamp, value: p.value })).filter(p => typeof p.value === "number");
 
+    // GlW (gleichwertiger Wasserstand) aus den Kennwerten der W-Zeitreihe — Bezug der Trendfarbe
+    const glwCv = (ts.characteristicValues || []).find(c => c.shortname === "GlW");
+    const glw = glwCv && typeof glwCv.value === "number" ? glwCv.value : null;
+
+    // Gezeitenpegel (Glückstadt) zeigen statt des 6-h-Trends den nächsten Scheitel; den setzt
+    // loadGlueckstadtTide(). Hier nichts überschreiben, sonst flackert das Kärtchen bei jedem Refresh.
     let trendEl = document.getElementById("trend-" + s.id);
-    if(points.length >= 2){
-      const lastVal = points[points.length-1].value;
-      const refIdx = Math.max(0, points.length - 1 - 24);
-      const refVal = points[refIdx].value;
-      const diff = +(lastVal - refVal).toFixed(1);
-      if(Math.abs(diff) < 0.5){
-        trendEl.className = "trend flat";
-        trendEl.textContent = "→ stabil";
-      } else if(diff > 0){
-        trendEl.className = "trend up";
-        trendEl.textContent = `↗ steigend, +${diff} ${unit} / 6h`;
+    if(!s.tidal){
+      if(points.length >= 2){
+        const lastVal = points[points.length-1].value;
+        const refIdx = Math.max(0, points.length - 1 - 24);
+        const refVal = points[refIdx].value;
+        const diff = +(lastVal - refVal).toFixed(1);
+        trendEl.className = "trend " + rhineTrendClass(diff, cur, glw);
+        if(Math.abs(diff) < 0.5) trendEl.textContent = "→ stabil";
+        else if(diff > 0)        trendEl.textContent = `↗ steigend, +${diff} ${unit} / 6h`;
+        else                     trendEl.textContent = `↘ fallend, ${diff} ${unit} / 6h`;
+        if(glw === null){
+          console.warn(`PEGELONLINE ${s.id}: kein GlW in characteristicValues — Trend ohne Bewertung`);
+          trendEl.title = "GlW nicht verfügbar — Trend ohne Bewertung";
+        }else{
+          trendEl.title = `Bewertung gegen GlW ${glw} ${unit}: ` +
+            (cur < glw ? "unter GlW ist Fallen rot, Steigen grün" : "ab GlW ist Steigen rot, Fallen grün");
+        }
       } else {
-        trendEl.className = "trend down";
-        trendEl.textContent = `↘ fallend, ${diff} ${unit} / 6h`;
+        trendEl.className = "trend flat";
+        trendEl.textContent = "Trend unbekannt";
+        trendEl.removeAttribute("title");
       }
-    } else {
-      trendEl.className = "trend flat";
-      trendEl.textContent = "Trend unbekannt";
     }
 
     document.getElementById("meta-" + s.id).innerHTML =
-      `Letzte Messung: <b>${fmtTime(curTime)}</b> Uhr`;
+      `Letzte Messung: <b>${fmtTime(curTime)}</b> Uhr` +
+      (s.tidal ? "" : (glw !== null ? ` · GlW ${glw} ${unit}` : " · GlW nicht verfügbar"));
 
     const fcMetaEl = document.getElementById("forecast-meta-" + s.id);
     if(forecast.length){
@@ -1398,20 +1843,11 @@ async function loadStation(s){
     } else {
       fcMetaEl.textContent = "Prognose: für diesen Pegel nicht verfügbar";
     }
-    if(s.threshold !== undefined){
-      fcMetaEl.innerHTML += `<br><span class="thresh-line">Fährgrenze: ${s.threshold} ${unit} — ${s.thresholdLabel.split('·')[1] || 'Fähre stellt ein'}</span>`;
-    }
+    // die Fährgrenzenzeile schreibt renderStationLimitNote() bei jedem Zeichnen — sie hängt davon
+    // ab, ob die Grenze im Diagramm zu sehen ist
 
-    let mw = null;
-    if(ts.characteristicValues){
-      const mwEntry = ts.characteristicValues.find(c => c.shortname === "MW");
-      if(mwEntry) mw = mwEntry.value;
-    }
-    const gaugeVals = points.map(p => p.value).concat([cur]);
-    const gMin = Math.min(...gaugeVals), gMax = Math.max(...gaugeVals);
-
-    // cache raw data so we can redraw charts/gauges on theme toggle without refetching
-    stationCache[s.id] = { points, forecast, unit, cur, mw, gMin, gMax };
+    // cache raw data so we can redraw charts on theme toggle / resize without refetching
+    stationCache[s.id] = { points, forecast, unit };
     renderStationVisuals(s.id);
 
   }catch(err){
@@ -1423,16 +1859,31 @@ async function loadStation(s){
 }
 
 // --- Helgoland/Brunsbüttel: Wind (Open-Meteo Forecast API) & Wellenhöhe (Open-Meteo Marine API) ---
-function buildMiniChart(points, color, unit, threshold, thresholdLabel){
-  const w = 320, h = 130, padL = 28, padR = 8, padT = 8, padB = 30;
+// Minidiagramm im Seewetter-Block — gleiche Bildsprache wie die großen Pegeldiagramme:
+// gemessene Stunden durchgezogen blau, aktueller Punkt als senkrechte gestrichelte Linie,
+// Prognose grün gestrichelt.
+function buildMiniChart(points, unit, box, decimals, threshold, thresholdLabel){
+  const w = box.w, h = box.h;
+  const padL = 36, padR = 10, padT = 10, padB = 34;
   const plotW = w - padL - padR, plotH = h - padT - padB;
   const gridColor = cssVar('--chart-grid');
   const textColor = cssVar('--chart-text');
-  const threshColor = cssVar('--chart-threshold');
+  const measuredColor = cssVar('--chart-measured');
+  const areaColor = cssVar('--chart-area');
+  const forecastColor = cssVar('--chart-forecast');
+  const nowLineColor = cssVar('--chart-now-line');
+  const nowDotColor = cssVar('--chart-now-dot');
 
-  const pts = (points || []).filter(p => typeof p.value === "number").map(p => ({ t: new Date(p.timestamp).getTime(), value: p.value }));
+  // Open-Meteo liefert die 48 Stunden am Stück, vergangene Stunden inklusive —
+  // erst hier wird nach gemessen/prognostiziert getrennt
+  const now = Date.now();
+  const pts = (points || [])
+    .filter(p => typeof p.value === "number")
+    .map(p => ({ t: new Date(p.timestamp).getTime(), value: p.value }))
+    .sort((a,b) => a.t - b.t);
+  pts.forEach(p => { p.type = p.t <= now ? "measured" : "forecast"; });
   if(pts.length < 2){
-    return { svg: `<text x="${w/2}" y="${h/2}" fill="${textColor}" font-size="10" text-anchor="middle">keine Daten</text>`, state: null };
+    return { svg: `<text x="${w/2}" y="${h/2}" fill="${textColor}" font-size="12" text-anchor="middle">keine Daten</text>`, state: null };
   }
   const vals = pts.map(p => p.value);
   if(typeof threshold === "number") vals.push(threshold);
@@ -1444,45 +1895,50 @@ function buildMiniChart(points, color, unit, threshold, thresholdLabel){
   const xFor = t => padL + ((t - t0) / tRange) * plotW;
   const yFor = v => padT + plotH - ((v - min) / (max - min)) * plotH;
 
-  let hGrid = "";
-  const steps = 3;
-  for(let i=0;i<=steps;i++){
-    const v = min + ((max-min)/steps)*i;
-    const y = yFor(v);
-    hGrid += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w-padR}" y2="${y.toFixed(1)}" stroke="${gridColor}" stroke-width="1"></line>`;
-    hGrid += `<text x="${padL-4}" y="${(y+3).toFixed(1)}" fill="${textColor}" font-size="8" text-anchor="end" font-family="Roboto, sans-serif">${v.toFixed(1)}</text>`;
-  }
-  const TICKS = 3;
-  let vGrid = "";
-  for(let i=0;i<TICKS;i++){
-    const t = t0 + (tRange*i)/(TICKS-1);
-    const x = xFor(t);
-    vGrid += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${padT+plotH}" stroke="${gridColor}" stroke-width="1"></line>`;
-    vGrid += `<text x="${x.toFixed(1)}" y="${(padT+plotH+11).toFixed(1)}" fill="${textColor}" font-size="8" text-anchor="middle" font-family="Roboto, sans-serif">${fmtDate(t)}</text>`;
-    vGrid += `<text x="${x.toFixed(1)}" y="${(padT+plotH+21).toFixed(1)}" fill="${textColor}" font-size="8" text-anchor="middle" font-family="Roboto, sans-serif">${fmtClock(t)}</text>`;
-  }
-  const linePath = pts.map((p,i) => (i===0?"M":"L") + xFor(p.t).toFixed(1) + "," + yFor(p.value).toFixed(1)).join(" ");
-  const areaPath = linePath + ` L${xFor(pts[pts.length-1].t).toFixed(1)},${padT+plotH} L${padL},${padT+plotH} Z`;
+  // dieselben vier Orientierungslinien und dieselbe Schriftgröße wie im großen Diagramm
+  const hGrid = yAxis(min, max, yFor, padL, padR, w, decimals ?? 0, gridColor, textColor);
+  const vGrid = xAxis(t0, tRange, xFor, w, padL, padR, padT, plotH, 3, gridColor, textColor);
+  const measPts = pts.filter(p => p.type === "measured");
+  const fcPts = pts.filter(p => p.type === "forecast");
+  const ptAt = p => xFor(p.t).toFixed(1) + "," + yFor(p.value).toFixed(1);
 
-  let threshLine = "";
-  if(typeof threshold === "number"){
-    const ty = yFor(threshold);
-    threshLine = `
-      <line x1="${padL}" y1="${ty.toFixed(1)}" x2="${w-padR}" y2="${ty.toFixed(1)}" stroke="${threshColor}" stroke-width="1.5" stroke-dasharray="6,3" opacity="0.9"></line>
-      <text x="${w-padR}" y="${(ty-4).toFixed(1)}" fill="${threshColor}" font-size="8" font-weight="700" text-anchor="end" font-family="Roboto, sans-serif">${thresholdLabel || (threshold + ' ' + unit)}</text>
-    `;
+  // gemessener Teil: durchgezogene Linie mit Flächenfüllung
+  let measPath = "", areaPath = "";
+  if(measPts.length){
+    measPath = measPts.map((p,i) => (i===0?"M":"L") + ptAt(p)).join(" ");
+    areaPath = measPath + ` L${xFor(measPts[measPts.length-1].t).toFixed(1)},${padT+plotH} L${padL},${padT+plotH} Z`;
   }
 
+  // Prognose gestrichelt, angesetzt am letzten gemessenen Punkt, damit keine Lücke entsteht
+  let fcPath = "";
+  if(fcPts.length){
+    const fcLine = measPts.length ? [measPts[measPts.length-1], ...fcPts] : fcPts;
+    fcPath = fcLine.map((p,i) => (i===0?"M":"L") + ptAt(p)).join(" ");
+  }
+
+  // der aktuelle Punkt ist der letzte gemessene Wert (Stundenwerte, daher bis zu 1h zurück)
+  const nowPt = measPts.length ? measPts[measPts.length-1] : null;
+  const nowX = nowPt ? xFor(nowPt.t).toFixed(1) : null;
+
+  const threshLine = thresholdLines(
+    typeof threshold === "number" ? [{ value: threshold, label: thresholdLabel, color: '--chart-threshold' }] : [],
+    yFor, w, padL, padR, padT, plotH, unit
+  );
+
+  // gleiche Ebenenfolge wie im großen Diagramm: Bezugslinien unten, Daten darüber
   const svg = `
     ${hGrid}
     ${vGrid}
-    <path d="${areaPath}" fill="${color}" fill-opacity="0.14" stroke="none"></path>
-    <path d="${linePath}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>
     ${threshLine}
+    ${areaPath ? `<path d="${areaPath}" fill="${areaColor}" stroke="none"></path>` : ""}
+    ${measPath ? `<path d="${measPath}" fill="none" stroke="${measuredColor}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"></path>` : ""}
+    ${fcPath ? `<path d="${fcPath}" fill="none" stroke="${forecastColor}" stroke-width="2" stroke-dasharray="5,4" stroke-linejoin="round" stroke-linecap="round"></path>` : ""}
+    ${nowPt ? `<line x1="${nowX}" y1="${padT}" x2="${nowX}" y2="${padT+plotH}" stroke="${nowLineColor}" stroke-width="1" stroke-dasharray="2,3" opacity="0.4"></line>
+    <circle cx="${nowX}" cy="${yFor(nowPt.value).toFixed(1)}" r="2.5" fill="${nowDotColor}"></circle>` : ""}
   `;
   return {
     svg,
-    state: { points: pts, t0, tRange, min, max, padL, padR, padT, padB, plotW, plotH, w, h, color }
+    state: { points: pts, t0, tRange, min, max, padL, padR, padT, padB, plotW, plotH, w, h }
   };
 }
 
@@ -1511,7 +1967,6 @@ function attachMiniHover(chartId, tooltipId, state, unit, decimals){
     svg.appendChild(hoverDot);
   }
   hoverLine.setAttribute("stroke", cssVar('--chart-hover-line'));
-  hoverDot.setAttribute("fill", state.color);
 
   function nearestPoint(viewX){
     const t = state.t0 + ((viewX - state.padL) / state.plotW) * state.tRange;
@@ -1535,20 +1990,13 @@ function attachMiniHover(chartId, tooltipId, state, unit, decimals){
     hoverLine.setAttribute("y1", state.padT); hoverLine.setAttribute("y2", state.padT + state.plotH);
     hoverLine.setAttribute("opacity", "0.8");
     hoverDot.setAttribute("cx", x); hoverDot.setAttribute("cy", y);
+    hoverDot.setAttribute("fill", p.type === "forecast" ? cssVar('--chart-forecast') : cssVar('--chart-measured'));
     hoverDot.setAttribute("opacity", "1");
 
     const valueText = p.value.toLocaleString("de-DE", { maximumFractionDigits: decimals ?? 0 });
-    tooltip.innerHTML = `<b>${valueText} ${unit}</b><br>${fmtDate(p.t)} · ${fmtClock(p.t)} Uhr`;
+    tooltip.innerHTML = `<b>${valueText} ${unit}</b><br>${p.type === "forecast" ? "Prognose · " : ""}${fmtDate(p.t)} · ${fmtClock(p.t)} Uhr`;
 
-    const wrapRect = wrap.getBoundingClientRect();
-    let left = clientX - wrapRect.left + 14;
-    let top = clientY - wrapRect.top - 12;
-    const tw = tooltip.offsetWidth || 120;
-    if(left > wrapRect.width - tw - 4) left = clientX - wrapRect.left - tw - 14;
-    top = Math.max(0, Math.min(top, wrapRect.height - 40));
-    tooltip.style.left = left + "px";
-    tooltip.style.top = top + "px";
-    tooltip.style.opacity = "1";
+    placeTooltip(tooltip, wrap, clientX, clientY);
   }
 
   function hide(){
@@ -1566,20 +2014,22 @@ function attachMiniHover(chartId, tooltipId, state, unit, decimals){
 const HALUNDER_WAVE_LIMIT = 2.3;              // m — Helgoland-Ablegen stellt oberhalb ein
 const HALUNDER_WIND_LIMIT_KN = 20; // kn — oberhalb dessen wird Brunsbüttel nicht angefahren
 
+function renderMiniChart(chartId, tooltipId, series, unit, decimals, threshold, thresholdLabel){
+  const svg = document.getElementById(chartId);
+  const box = measureChart(svg, MINI_MIN_W, MINI_MIN_H);
+  const built = buildMiniChart(series, unit, box, decimals, threshold, thresholdLabel);
+  svg.setAttribute("viewBox", `0 0 ${box.w} ${box.h}`);
+  svg.innerHTML = built.svg;
+  attachMiniHover(chartId, tooltipId, built.state, unit, decimals);
+}
+
 function renderHelgolandVisuals(){
   if(!helgolandCache) return;
-
-  const wind = buildMiniChart(helgolandCache.windSeries, cssVar('--chart-measured'), "kn");
-  document.getElementById("hg-wind-chart").innerHTML = wind.svg;
-  attachMiniHover("hg-wind-chart", "hg-tooltip-wind", wind.state, "kn", 0);
-
-  const wave = buildMiniChart(helgolandCache.waveSeries, cssVar('--mid-green'), "m", HALUNDER_WAVE_LIMIT, "2,3 m · Halunder Jet stellt ein");
-  document.getElementById("hg-wave-chart").innerHTML = wave.svg;
-  attachMiniHover("hg-wave-chart", "hg-tooltip-wave", wave.state, "m", 1);
-
-  const bruns = buildMiniChart(helgolandCache.brunsWindSeries, cssVar('--chart-forecast'), "kn", HALUNDER_WIND_LIMIT_KN, `${HALUNDER_WIND_LIMIT_KN} kn · Brunsbüttel wird nicht angefahren`);
-  document.getElementById("hg-bruns-chart").innerHTML = bruns.svg;
-  attachMiniHover("hg-bruns-chart", "hg-tooltip-bruns", bruns.state, "kn", 0);
+  renderMiniChart("hg-wind-chart",  "hg-tooltip-wind",  helgolandCache.windSeries,      "kn", 0);
+  renderMiniChart("hg-wave-chart",  "hg-tooltip-wave",  helgolandCache.waveSeries,      "m",  1,
+    HALUNDER_WAVE_LIMIT, "2,3 m · Halunder Jet stellt ein");
+  renderMiniChart("hg-bruns-chart", "hg-tooltip-bruns", helgolandCache.brunsWindSeries, "kn", 0,
+    HALUNDER_WIND_LIMIT_KN, `${HALUNDER_WIND_LIMIT_KN} kn · Brunsbüttel wird nicht angefahren`);
 }
 
 async function loadHelgoland(){
@@ -1725,6 +2175,11 @@ async function loadAll(){
   try{
     await Promise.all([...STATIONS.map(loadStation), loadPrecipAll(), loadHelgoland(), loadHavneby()]);
     await loadGlueckstadtTide();
+    // Jede Karte zeichnet ihr Diagramm schon beim Eintreffen ihrer eigenen Daten — zu dem
+    // Zeitpunkt steht die Zeilenhöhe aber noch nicht fest, weil die Nachbarkarten noch laden.
+    // Deshalb hier, mit endgültigem Layout, einmal alles neu zeichnen. Der chartResizeObserver
+    // allein würde das zwar auch erledigen, aber erst beim nächsten Rendering-Durchlauf.
+    redrawAllCharts();
     statusText.textContent = "aktuell · " + new Date().toLocaleTimeString("de-DE", {hour:"2-digit", minute:"2-digit"}) + " Uhr";
   }catch(e){
     statusBox.classList.add("error");
